@@ -362,3 +362,27 @@
   - **Bug 4**（Low）：スマホ幅 `390×844` ヘッダー HUD 数値列の水平間隔がやや狭い
   - **Bug 5**（Low）：「次のステージ」ボタン末尾 `arrow-right` に関する `docs/design.md:158` vs `:249` の記述矛盾
   - **Bug 7**（Low・新規・改善推奨）：外せるネジの視覚・ヒット領域の部分重複（`.plate-path` の `pointer-events: none` 未設定）
+
+---
+
+## QA 差分再確認（工程5 必須-1修正 / コミット `1b4edc4`）
+
+### 検証対象・証跡
+- 対象コミット：`1b4edc4e5b3d50eb55c45c36f1c10a5715f2e1f4`（`style.css:370` に `.plate-path { pointer-events: none; }` の1行のみ追加。`git show 1b4edc4` で最小差分確認済み）
+- 自動テスト：`node --test` **20 / 20 PASS**（fail 0, skipped 0, todo 0, 所要 `160.993958ms`）
+- 実ブラウザヒットテスト実測（`qa_hittest_r3.json`）：
+  - `platePathPointerEvents`: `"none"`
+  - `freeScrewCount`: `15`
+  - `totalSamples`: `135`
+  - **`hitMatched`: `135` / `135`（`hitRate`: `100%`, `missedCount`: `0`, `missedSample`: `[]`）**
+  - `scrollNoOverflow`: `true`
+
+### Bug 7 ステータス更新
+- **ヒット領域遮蔽（`.plate-path` が `.screw-hit` のクリックを奪う問題）**：**完全解消（実測 135/135 = 100% 命中）**。
+- **視覚円 `r=13` の部分重複（中心点は上板外だが外周・記号の一部が上板下に潜る見た目）**：引き続き **Low（非ブロック・任意改善候補）** として記録継続。
+
+### 差分再確認 総合判定
+- **総合判定**：**合格**
+- 重大度別残件：Critical **0** / High **0** / Medium **0** / Low **4**（Bug 3, Bug 4, Bug 5, Bug 7［視覚重複のみ］）
+- 完了条件：AC-01〜AC-34 全 **34 / 34 合格**
+- 書き込み権限遵守：`docs/qa-log.md` のみ更新（1・2周目履歴保持）。
