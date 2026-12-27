@@ -367,6 +367,7 @@ button:focus-visible,
   stroke: #233038;
   stroke-width: 2;
   stroke-linejoin: round;
+  pointer-events: none;
 }
 
 .plate-path-highlight {
