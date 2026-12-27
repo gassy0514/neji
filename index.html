@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ねじはずし工房</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <div id="app" class="app-root">
+    <section id="play-view" class="view play-view" aria-label="プレイ画面">
+      <header class="play-header">
+        <div class="header-left">
+          <button
+            id="btn-open-select"
+            type="button"
+            class="icon-btn"
+            aria-label="ステージ選択を開く"
+            title="ステージ選択"
+          >
+            <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+          </button>
+          <span class="app-brand">ねじはずし工房</span>
+        </div>
+
+        <div class="hud-stats" aria-label="プレイ情報">
+          <div class="hud-chip">
+            <span class="hud-label">面</span>
+            <span id="hud-stage" class="hud-value tabular">01</span>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-label">残</span>
+            <span id="hud-remaining" class="hud-value tabular">12</span>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-label">手</span>
+            <span id="hud-moves" class="hud-value tabular">0</span>
+          </div>
+          <div class="hud-chip hud-best">
+            <span class="hud-label">ベスト</span>
+            <span id="hud-best" class="hud-value tabular">-</span>
+          </div>
+        </div>
+
+        <div class="header-right">
+          <button
+            id="btn-symbols"
+            type="button"
+            class="icon-btn toggle-btn"
+            aria-label="記号表示を切り替え"
+            aria-pressed="false"
+            title="記号表示"
+          >
+            <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"></path>
+              <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+              <circle cx="17.5" cy="17.5" r="3.5"></circle>
+            </svg>
+          </button>
+          <button
+            id="btn-mute"
+            type="button"
+            class="icon-btn toggle-btn"
+            aria-label="効果音をミュート切り替え"
+            aria-pressed="false"
+            title="効果音"
+          >
+            <svg id="icon-volume-on" class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="icon-volume-off" class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="22" y1="9" x2="16" y2="15"></line>
+              <line x1="16" y1="9" x2="22" y2="15"></line>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="play-layout">
+        <section id="box-area" class="box-area" aria-label="集める箱と予告">
+          <div class="box-area-heading">いま集めている箱</div>
+          <div id="active-boxes" class="active-boxes"></div>
+          <div class="queue-row">
+            <span class="queue-label">次</span>
+            <div id="queue-preview" class="queue-preview" aria-label="次の箱予告"></div>
+          </div>
+        </section>
+
+        <section id="board-area" class="board-area" aria-label="パズル盤面エリア">
+          <svg
+            id="board-svg"
+            class="board-svg"
+            viewBox="0 0 360 450"
+            role="img"
+            aria-label="パズル盤面"
+          >
+            <defs>
+              <pattern id="pattern-lightWood" width="60" height="24" patternUnits="userSpaceOnUse">
+                <rect width="60" height="24" fill="#C49A6C"></rect>
+                <path d="M0 4 Q15 2 30 4 T60 4" stroke="#B08455" stroke-width="1.2" fill="none" opacity="0.65"></path>
+                <path d="M0 10 Q18 12 36 10 T60 10" stroke="#D1AB80" stroke-width="1" fill="none" opacity="0.5"></path>
+                <path d="M0 16 Q14 14 28 16 T60 16" stroke="#A67A4D" stroke-width="1.4" fill="none" opacity="0.55"></path>
+                <path d="M0 21 Q20 23 40 21 T60 21" stroke="#B08455" stroke-width="0.9" fill="none" opacity="0.5"></path>
+              </pattern>
+
+              <pattern id="pattern-midWood" width="64" height="26" patternUnits="userSpaceOnUse">
+                <rect width="64" height="26" fill="#9E7044"></rect>
+                <path d="M0 5 Q16 3 32 5 T64 5" stroke="#855A33" stroke-width="1.3" fill="none" opacity="0.7"></path>
+                <path d="M0 12 Q18 14 36 12 T64 12" stroke="#B38457" stroke-width="1" fill="none" opacity="0.45"></path>
+                <path d="M0 18 Q16 16 32 18 T64 18" stroke="#7A502C" stroke-width="1.5" fill="none" opacity="0.6"></path>
+                <path d="M0 24 Q14 25 28 24 T64 24" stroke="#8C6038" stroke-width="0.9" fill="none" opacity="0.5"></path>
+              </pattern>
+
+              <pattern id="pattern-darkWood" width="60" height="24" patternUnits="userSpaceOnUse">
+                <rect width="60" height="24" fill="#6E4B2E"></rect>
+                <path d="M0 4 Q15 6 30 4 T60 4" stroke="#593B22" stroke-width="1.3" fill="none" opacity="0.75"></path>
+                <path d="M0 11 Q16 9 32 11 T60 11" stroke="#825B3A" stroke-width="1" fill="none" opacity="0.45"></path>
+                <path d="M0 17 Q14 19 28 17 T60 17" stroke="#4D321C" stroke-width="1.4" fill="none" opacity="0.65"></path>
+                <path d="M0 22 Q20 21 40 22 T60 22" stroke="#5F4026" stroke-width="0.8" fill="none" opacity="0.55"></path>
+              </pattern>
+
+              <pattern id="pattern-metal" width="40" height="16" patternUnits="userSpaceOnUse">
+                <rect width="40" height="16" fill="#8F9CA3"></rect>
+                <line x1="0" y1="3" x2="40" y2="3" stroke="#A8B5BC" stroke-width="0.8" opacity="0.7"></line>
+                <line x1="0" y1="7" x2="40" y2="7" stroke="#76848B" stroke-width="0.7" opacity="0.55"></line>
+                <line x1="0" y1="11" x2="40" y2="11" stroke="#B6C2C8" stroke-width="0.6" opacity="0.6"></line>
+                <line x1="0" y1="14" x2="40" y2="14" stroke="#6E7B82" stroke-width="0.7" opacity="0.45"></line>
+              </pattern>
+
+              <pattern id="pattern-slate" width="40" height="16" patternUnits="userSpaceOnUse">
+                <rect width="40" height="16" fill="#5A6B75"></rect>
+                <line x1="0" y1="3" x2="40" y2="3" stroke="#738691" stroke-width="0.8" opacity="0.55"></line>
+                <line x1="0" y1="8" x2="40" y2="8" stroke="#46555E" stroke-width="0.8" opacity="0.6"></line>
+                <line x1="0" y1="12" x2="40" y2="12" stroke="#6D808B" stroke-width="0.6" opacity="0.5"></line>
+              </pattern>
+
+              <filter id="plate-shadow-low" x="-12%" y="-12%" width="128%" height="132%">
+                <feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#1B282E" flood-opacity="0.28"></feDropShadow>
+              </filter>
+
+              <filter id="plate-shadow-high" x="-14%" y="-14%" width="132%" height="136%">
+                <feDropShadow dx="0" dy="4" stdDeviation="3.4" flood-color="#1B282E" flood-opacity="0.34"></feDropShadow>
+              </filter>
+            </defs>
+
+            <rect x="0" y="0" width="360" height="450" fill="var(--color-mat)"></rect>
+            <g class="mat-grid" aria-hidden="true">
+              <line x1="45" y1="0" x2="45" y2="450"></line>
+              <line x1="90" y1="0" x2="90" y2="450"></line>
+              <line x1="135" y1="0" x2="135" y2="450"></line>
+              <line x1="180" y1="0" x2="180" y2="450"></line>
+              <line x1="225" y1="0" x2="225" y2="450"></line>
+              <line x1="270" y1="0" x2="270" y2="450"></line>
+              <line x1="315" y1="0" x2="315" y2="450"></line>
+              <line x1="0" y1="45" x2="360" y2="45"></line>
+              <line x1="0" y1="90" x2="360" y2="90"></line>
+              <line x1="0" y1="135" x2="360" y2="135"></line>
+              <line x1="0" y1="180" x2="360" y2="180"></line>
+              <line x1="0" y1="225" x2="360" y2="225"></line>
+              <line x1="0" y1="270" x2="360" y2="270"></line>
+              <line x1="0" y1="315" x2="360" y2="315"></line>
+              <line x1="0" y1="360" x2="360" y2="360"></line>
+              <line x1="0" y1="405" x2="360" y2="405"></line>
+            </g>
+
+            <g id="layer-plates"></g>
+            <g id="layer-ghosts"></g>
+            <g id="layer-hint"></g>
+            <g id="layer-fx"></g>
+          </svg>
+        </section>
+
+        <div id="toast-slot" class="toast-slot">
+          <p id="toast-message" class="toast-message" aria-live="polite"></p>
+        </div>
+
+        <section id="buffer-area" class="buffer-area" aria-label="空き穴">
+          <div class="buffer-heading">空き穴 (5)</div>
+          <div id="buffer-slots" class="buffer-slots"></div>
+        </section>
+
+        <nav id="action-bar" class="action-bar" aria-label="ゲーム操作">
+          <button id="btn-undo" type="button" class="action-btn">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 14 4 9l5-5"></path>
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"></path>
+            </svg>
+            <span>戻す</span>
+          </button>
+          <button id="btn-hint" type="button" class="action-btn">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"></path>
+              <path d="M9 18h6"></path>
+              <path d="M10 22h4"></path>
+            </svg>
+            <span>ヒント</span>
+          </button>
+          <button id="btn-restart" type="button" class="action-btn">
+            <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+              <path d="M3 3v5h5"></path>
+            </svg>
+            <span>やり直す</span>
+          </button>
+        </nav>
+      </main>
+    </section>
+
+    <section id="stage-select-view" class="view stage-select-view" aria-label="ステージ選択画面" hidden>
+      <header class="select-header">
+        <div class="select-title-group">
+          <h1 class="select-title">ねじはずし工房</h1>
+          <span id="select-progress" class="select-progress tabular">解放 1 / 40</span>
+        </div>
+        <button
+          id="btn-back-play"
+          type="button"
+          class="action-btn compact-btn"
+        >
+          <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="7" height="7" x="3" y="3" rx="1"></rect>
+            <rect width="7" height="7" x="14" y="3" rx="1"></rect>
+            <rect width="7" height="7" x="14" y="14" rx="1"></rect>
+            <rect width="7" height="7" x="3" y="14" rx="1"></rect>
+          </svg>
+          <span>プレイへ戻る</span>
+        </button>
+      </header>
+      <div id="stage-grid-scroll" class="stage-grid-scroll">
+        <div id="stage-grid" class="stage-grid" role="list" aria-label="全40ステージ一覧"></div>
+      </div>
+    </section>
+
+    <div id="clear-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="clear-modal-title" hidden>
+      <div class="modal-card">
+        <h2 id="clear-modal-title" class="modal-title modal-title-success">ステージクリア</h2>
+        <div id="clear-stars" class="modal-stars" aria-label="獲得した星"></div>
+        <dl class="modal-metrics">
+          <div class="metric-box">
+            <dt>手数</dt>
+            <dd id="clear-moves" class="tabular">0</dd>
+          </div>
+          <div class="metric-box">
+            <dt>空き穴使用</dt>
+            <dd id="clear-buffer-used" class="tabular">0</dd>
+          </div>
+        </dl>
+        <div class="modal-actions">
+          <button id="btn-next-stage" type="button" class="primary-btn">
+            <span>次のステージ</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"></path>
+              <path d="m12 5 7 7-7 7"></path>
+            </svg>
+          </button>
+          <div class="modal-secondary-row">
+            <button id="btn-retry-clear" type="button" class="action-btn">もう一度</button>
+            <button id="btn-select-clear" type="button" class="action-btn">ステージ選択</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="deadlock-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="deadlock-modal-title" hidden>
+      <div class="modal-card">
+        <h2 id="deadlock-modal-title" class="modal-title modal-title-danger">詰みました</h2>
+        <p id="deadlock-reason" class="modal-desc">空き穴がいっぱいで、いまの箱に入るネジがありません。</p>
+        <div class="modal-actions">
+          <button id="btn-undo-deadlock" type="button" class="primary-btn">1手戻す</button>
+          <button id="btn-retry-deadlock" type="button" class="action-btn">最初からやり直す</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
