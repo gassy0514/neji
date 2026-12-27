@@ -1,0 +1,169 @@
+# コードレビュー結果 — ねじはずし工房（工程5：レビュー）
+
+## 前提
+
+### 読込済み入力ファイル（全文確認済み）
+すべて `/Volumes/RHSSD/02_開発/neji` 内のファイルを作業開始前に列挙・全文確認した。
+- `.agents/agents/reviewer.md`
+- `docs/brief.md`（依頼ブリーフ正本）
+- `docs/requirements.md`（工程1承認済み・AC-01〜AC-34）
+- `docs/design.md`（工程2承認済み）
+- `docs/qa-log.md`（工程4・QA 2周目完了記録）
+- `docs/gate-log.md`（ゲート1〜ゲート2判定経緯確認）
+- 実装ファイル一式：
+  - `index.html`（284行）
+  - `style.css`（895行）
+  - `js/geometry.js`（481行）
+  - `js/logic.js`（542行）
+  - `js/main.js`（1,317行）
+  - `js/stages.js`（冒頭 `GENERATOR_META` および全40ステージに対する静的・Node スキャンで検証）
+  - `tools/generate-stages.mjs`（931行）
+  - `tests/geometry.test.mjs`（122行）
+  - `tests/logic.test.mjs`（408行）
+  - `tests/stages.test.mjs`（142行）
+  - `tests/generator.test.mjs`（34行）
+  - `README.md`（98行）
+
+### 検証対象・制約
+- 対象コミット：`33e7009`（`main`、`git status --short` クリーン）
+- 使用コマンド：`ls`, `find`, `git status`, `git log`, `git diff`, `git show --stat`, `head`, `grep`, `node --test`, 読み取り専用の `node -e` 集計のみ。
+- 単一ライター原則に従い、書き込みは `docs/review.md` のみ。ソースコード・他役成果物・`.agents/` は未編集。
+
+## 決めたこと
+
+- **総合判定**: **要修正**
+- **判定理由**: セキュリティ・外部通信・XSS・ライセンス保持・単一モジュール共用・決定論的生成・`localStorage` 保護・`prefers-reduced-motion`・`README.md` 必須3項目・自動テスト（20/20 PASS）はすべて良好で問題なかった。一方で、QA 2周目で Low（Bug 7）と記録された **`style.css:366-370` の `.plate-path` における `pointer-events: none;` 未設定**について独立に定量検証したところ、全40ステージの外せるネジ **873本中 242本（27.7%）** でヒット円（`r=22`）の一部が非インタラクティブな上板に遮蔽されており、うち **53本では面積の40%以上（最大74.8%、初回面 S01 `s2` で 52.1%）** が無反応になる実害が確認された。副作用ゼロの1行修正で完全に解消可能であるため、独立レビュワーとして **必須指摘（1件）** と判定し、差し戻しとする。
+- **任意指摘**: 8件（非ブロック。`docs/design.md` 由来事項、ドキュメント整合、防御的実装、アクセシビリティ補強提案など）。
+
+## 決めていないこと（未決事項）
+
+- **任意指摘の採用要否**：任意-1〜任意-8 の採否は、必須-1修正時または完了報告後の人間判断に委ねる。
+- **詰みモーダルの実ブラウザ UI 検証**：QA 未決事項のとおり、ランダムプレイで自然詰みに到達できず実ブラウザスクリーンショット未取得（ロジック単体・詰み後 Undo 自動テスト・DOM配線確認は完了）。
+- **ES-01（不可逆操作）**：GitHub リポジトリ作成・`git push`・GitHub Pages 公開は未実行。必須指摘解消・完了前判定通過後に人間の明示承認を待つ。
+
+## サマリー
+
+- レビュー周回数: **1 周目**
+- 必須指摘件数: **1 件** / 任意指摘件数: **8 件**
+- 概要: 全体アーキテクチャは極めてクリーンで、`js/geometry.js` 単一モジュール共用・UI 非依存 `js/logic.js`・決定論的 `GENERATOR_META`・`try/catch`＋型値域検証付き `localStorage`・XSS 排除・WebAudio 合成・`prefers-reduced-motion` の `!important` リセット・`README.md` 必須3項目・20件の自動テストがいずれも高い品質で揃っている。唯一の完了ブロック課題は、`style.css:366-370` の `.plate-path` が非インタラクティブであるにもかかわらず `pointer-events: none;` を持たないため、全40ステージの外せるネジの27.7%（最大74.8%面積）でタップ領域が無反応になっている点である。
+
+---
+
+## 必須指摘（修正必須）
+
+### 必須-1: `.plate-path` に `pointer-events: none;` が未設定のため、外せるネジ242本のタップ領域が上板に遮蔽されている
+- **場所**: `style.css:366-370`（関連：`js/main.js:697-737`）
+- **観点**: Accessibility / 設計・要件一致（AC-27：タップ領域44px以上の実効性）
+- **深刻度参考**: Medium（Should Fix：スマホ操作性への実害あり・1行で副作用ゼロ修正可能）
+- **根拠・問題点**:
+  - `js/main.js:697-733` では各板の `<g class="plate-group">`（`z` 昇順）の中に `<path class="plate-path">` と、その板に所属する外せるネジ（`isScrewCovered === false`）の `.screw-node`（透明ヒット円 `.screw-hit`, `r=22`）を配置している。
+  - `style.css:366-370` の `.plate-path` には `pointer-events: none;` が設定されていない（直後の `.plate-path-highlight` には `:377` で設定済み）。
+  - 読み取り専用 Node 計測（全40ステージ・外せるネジ総数 `873` 本、ヒット円 `r=22` 内の `2px` 格子サンプリング）の結果：
+    - ヒット円の一部が上板に遮蔽されるネジ：**242本（27.7%）**
+    - ヒット円面積の **25%以上** が遮蔽されるネジ：**118本**
+    - ヒット円面積の **40%以上** が遮蔽されるネジ：**53本**
+    - 主な重度例：S38 `s19`（**74.8%** 遮蔽）、S14 `s17`（**70.8%**）、S34 `s16`（**68.2%**）、S02 `s2`（**63.1%**）、S26 `s10`（**60.7%**）、S33 `s8`（**60.5%**）
+    - 初回プレイ画面 S01 `s2`（`x=145.1, y=301.7`、`1px` 格子計測）：視覚円（`r=13`）の **27.4%**、ヒット円（`r=22`）の **52.1%** が上板に遮蔽。
+  - 対照的に、板 `<path class="plate-path">` 自体にはクリック／タップイベントが一切割り当てられていない。また、覆われたネジの `.screw-hit` は最上層 `#layer-ghosts`（`js/main.js:735-737`）に配置され、全ネジ中心間距離は `SCREW_MIN_DIST = 44` 以上（`r=22` 円同士が重ならない）であるため、`.plate-path` をポインター透過しても他ネジの誤爆や覆われネジのタップ不能は発生しない。
+- **影響**: QA の `getBoundingClientRect()` 矩形測定（`45.22px`）は満たしていても、実ユーザーのタップ／クリック（`elementFromPoint` 相当）では **外せるネジの約4本に1本（最大4分の3面積、初回面の `s2` でも半分以上）** が上板にイベントを奪われて無反応になる。特にスマホ縦画面での操作感を大きく損ねる。
+- **必要な修正**: `style.css:366-370` に `pointer-events: none;` を1行追加する（副作用ゼロ・既存ロジック変更なし）。
+  ```css
+  .plate-path {
+    stroke: #233038;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  ```
+
+---
+
+## 任意指摘（改善提案・任意）
+
+### 任意-1: SVG 盤面の `role="img"` により子要素 `<g role="button">` が支援技術から隠れる懸念
+- **場所**: `index.html:100`（関連：`js/main.js:610-614`）
+- **観点**: Accessibility
+- **提案内容**: `<svg id="board-svg" role="img" aria-label="パズル盤面">` は `docs/design.md:614` の指定どおりだが、WAI-ARIA 仕様では `role="img"` の子孫は presentational 扱いとなり、スクリーンリーダーによっては内部のネジ `<g role="button" tabindex="0">` が操作要素として露出しない。将来的な改善として `role="group"`（または `role="region"`）へ変更すると支援技術との互換性が高まる。
+
+### 任意-2: クリアモーダル「次のステージ」ボタン末尾矢印アイコンの設計書内矛盾（QA Bug 5）
+- **場所**: `docs/design.md:158` vs `docs/design.md:249`（実装：`index.html:257-260`）
+- **観点**: 設計・事実一致
+- **提案内容**: 実装は `docs/design.md:249` の `次のステージ | arrow-right` に準拠しているが、同 `:158` には「ボタン末尾の無意識な `→` 付与を行わない」と記載されている。意図的アイコンであれば設計書 `:158` に例外注記を追加し、不要であれば `index.html:257-260` を整理すると文書と実装が一致する。
+
+### 任意-3: 外せるネジの視覚円（`r=13`）が上板に部分的に潜って見える問題（QA Bug 7 視覚側）
+- **場所**: `js/main.js:697-733`（生成側：`tools/generate-stages.mjs:662-677`）
+- **観点**: Accessibility / UX
+- **提案内容**: 必須-1 の `.plate-path { pointer-events: none; }` により**タップ領域遮蔽**は完全解消されるが、視覚円が上板に潜り込む見た目（全873本中168本［19.2%］で視覚円 `r=13` 重複、S01 `s2` で 27.4%）は描画順に由来するため残る。外せるネジをすべて最前面レイヤーに移すと重なり感・ゴーストとの区別が弱まるトレードオフがあるため、将来改善では「非覆われネジの中心が上板境界から一定距離以上離れる」生成制約の検討を推奨する。
+
+### 任意-4: スマホ幅ヘッダー HUD 間隔の余白調整と参考幅 `360×740` タップ領域（QA Bug 4 / Bug 3）
+- **場所**: `style.css:136-143`, `style.css:749-774`
+- **観点**: Accessibility
+- **提案内容**: `390×844` でヘッダー中央 `.hud-stats` の `gap: 8px` により数値がやや接近して見えるため、余裕があれば `gap: 10px〜12px` へ調整すると可読性が向上する。また参考確認幅 `360×740` の最小ネジタップ領域は `41.07px`（高さ制約による縮小）であり、主保証幅 `390×844`（`45.22px`）および PC 幅（`67.66px`）は問題ない。
+
+### 任意-5: モーダルおよび画面切替時のキーボードフォーカス管理補強
+- **場所**: `js/main.js:932-948`, `js/main.js:1291-1294`
+- **観点**: Accessibility
+- **提案内容**: 現行実装でもモーダル開時の主ボタンフォーカス・閉時の復元（`lastFocusedBeforeModal`）は `docs/design.md:623` どおり機能している。さらに `Escape` キーでの閉じ対応（詰み時は任意、ステージ選択戻る時等）やモーダル内 `Tab` フォーカストラップ、`showPlayView()` での `#btn-open-select` へのフォーカス復元を追加するとキーボード操作性がより高まる。
+
+### 任意-6: `querySelector` セレクタ補間の防御的エスケープ
+- **場所**: `js/main.js:766`, `js/main.js:885`
+- **観点**: Architecture / Security（防御的コーディング）
+- **提案内容**: 現状の `screwId` / `plateId` は静的 `js/stages.js` 由来の `"s0"` / `"p0"` のみで問題ないが、将来の ID 形式変更に備え `CSS.escape(screwId)` を使うか `dataset` 一致で検索するとより堅牢になる。
+
+### 任意-7: `ownerZ` 解決処理の小重複整理と CLI 空文字引数ガード
+- **場所**: `js/geometry.js:195-242`, `tools/generate-stages.mjs:166-203`
+- **観点**: Architecture / 保守性
+- **提案内容**: `getCoveringPlates` と `isScrewCovered` で `ownerZ` を求める約12行が重複しているためヘルパー関数 `resolveOwnerZ(screw, activePlates)` へ抽出できる。また `parseArgs` で `--seed ""` 等を渡した場合 `Number("") === 0` として受理されるため、`next.trim() !== ""` を確認するとより厳密になる（いずれも開発体験上の軽微改善）。
+
+### 任意-8: 詰みモーダルの実ブラウザ UI 検証補完
+- **場所**: `tests/logic.test.mjs:322-355`（QA 未決事項参照）
+- **観点**: Testing
+- **提案内容**: ロジック単体（AC-08）・詰み後 Undo 自動テスト・モーダル配線コード（`index.html:270-279`, `js/main.js:995-998, 1099-1105`）はいずれも問題ないが、自然プレイで未到達だった詰みモーダルの実ブラウザ表示を、将来的に決定的なテスト手順（または任意ステージ操作）で確認できると証跡の網羅性がさらに高まる。
+
+---
+
+## 観点別レビュー所見（指摘なしの観点を含む）
+
+- **セキュリティ**: **指摘なし**（下記チェックリスト全件 PASS）。
+- **パフォーマンス**: **指摘なし**（最大45ネジ・10板規模に対し十分軽量。`AudioContext` 単一再利用、`toastTimer` 解除、アニメ Promise の `finished` フラグ＋安全 `setTimeout` によりメモリリーク・永久入力ロックなし）。
+- **アーキテクチャ・保守性**: `js/geometry.js` 単一モジュール共用・`js/logic.js` の DOM 非依存・`GENERATOR_META` の決定論性・不変状態遷移・イベント列設計は極めて良好。軽微提案のみ任意-6 / 任意-7 に記載。
+- **テスト品質**: `node --test` 実行結果 **20 / 20 PASS**（`163.248375ms`）。AC-01〜AC-18 および QA 1周目で指摘された連鎖後・詰み後 Undo・レイアウト型ごとの板形状比率アサーションまで振る舞いベースで網羅済み。任意-8 のみ記載。
+- **アクセシビリティ**: 必須-1（`.plate-path` の `pointer-events: none;` 未設定）を計上。その他 `prefers-reduced-motion: reduce`（`style.css:888-895` の `!important` リセットおよび `js/main.js:1001-1006`）、色覚多様性パレット＋単色 SVG 幾何記号切替、フォーカスリング（`:focus-visible`）、`aria-live="polite"` は適切に実装済み。任意-1, 3, 4, 5 に改善提案を記載。
+
+---
+
+## セキュリティ確認結果
+
+- **シークレット露出チェック**: **PASS**（`API_KEY` / `SECRET` / `PASSWORD` / `TOKEN` / `PRIVATE KEY` 該当0件）
+- **外部通信・外部素材・CDN なし**: **PASS**（`fetch` / `XMLHttpRequest` / `WebSocket` / `EventSource` / `sendBeacon` 0件。`http(s)://` 一致は `index.html:7` SVG data URI 名前空間、`js/main.js:19` `SVG_NS`、`README.md:47, 98` 説明例示 URL のみ。外部画像・外部音源・外部フォントなし）
+- **XSS 対策・コード衛生**: **PASS**（`innerHTML` / `outerHTML` / `document.write` / `insertAdjacentHTML` / `eval` / `new Function` / `TODO` / `FIXME` / `console.log` / `console.debug` いずれも0件。`js/main.js` は `textContent` / `createElementNS` / `setAttribute` で安全描画）
+- **入力検証**: **PASS**（`js/main.js:61-98` `sanitizeSave` で `version`, 整数値域, boolean を厳密検証＋全 `localStorage` 読み書きを `try/catch` 保護しメモリ保持フォールバック。`tools/generate-stages.mjs:154-207` で CLI 引数検証）
+- **公開禁止情報・個人パス混入なし**: **PASS**（対象ソース・`js/stages.js`・`README.md` 内に `/Users/`, `/Volumes/`, `gassy0514` 等の個人パス・ユーザー名混入0件）
+- **依存パッケージ脆弱性**: **PASS**（外部依存パッケージゼロ・vanilla ES Modules のみ）
+- **ライセンス・出典表示の保持**: **PASS**（`.agents/skills/frontend-design/LICENSE.txt`［Apache License 2.0, 10,174 bytes］の実在、および `.agents/agents/*.md`・`.agents/skills/frontend-design/SKILL.md` の出典・MIT / Apache 2.0 表記保持を確認）
+- **認証・認可**: **N/A**（スコープ外）
+- **CORS / CSP / SQLi**: **N/A**（バックエンド・DB・外部 API なし）
+
+---
+
+## 設計・要件・事実一致チェック結果
+
+- [x] `docs/design.md` の全実装ステップ（8ステップ）および設計委任15項目が意図どおり実装済み
+- [x] 要件・設計にない無断スコープ追加なし（ランキング・広告・課金・アイテム・時間制限・物理演算・Canvas・実行時ランダム生成すべて0件）
+- [x] `js/geometry.js` の単一モジュール共用（`js/logic.js`, `js/main.js`, `tools/generate-stages.mjs`, `tests/` から import、二重実装ゼロ）
+- [x] `GENERATOR_META` の決定論性（`seed`, `trials`, `band`, `limit`, `totalTries` のみで `elapsedMs`・時刻不含）
+- [x] `localStorage` の `try/catch` フォールバック・型値域検証
+- [x] `prefers-reduced-motion: reduce` の `!important` リセット（`style.css:888-895`）
+- [x] `README.md` 必須3項目（ローカル起動 `35-47行`・ステージ再生成／シード変更 `59-88行`・GitHub Pages 有効化 `90-98行`）
+- [x] `docs/brief.md` の事実と一致・公開禁止情報混入なし
+- [ ] **未達（必須-1）**: 外せるネジ242本のタップ領域が非インタラクティブな `.plate-path` に遮蔽されている（`style.css:366-370`）
+
+---
+
+## 差分確認・参考ログ要約
+
+- `git status --short`: クリーン（レビュー開始前）
+- `git log --oneline -n 5`: `33e7009`（QA 2周目）← `824ba60`（QA 1周目差し戻し修正）← `82ea20e` ← `762c877` ← `43b345c`
+- `node --test`: `tests 20 / pass 20 / fail 0 / duration_ms 163.248375`
+- `grep` DOM 非依存チェック（`js/logic.js`, `js/geometry.js`）: `NO_DOM_REFS`
+- `grep` `js/stages.js` 衛生チェック: `STAGES_CLEAN`
