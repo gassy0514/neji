@@ -255,31 +255,53 @@ function buildHexSlots(rng) {
   return slots;
 }
 
-function choosePlateType(rng, layoutType) {
-  const r = rng();
+function buildPlatePlan(rng, layoutType, screwCounts) {
+  const plateCount = screwCounts.length;
+  let barCount = 0;
+  let lShapeCount = 0;
+  let rectCount = 0;
+
   if (layoutType === "bars_weave") {
-    return r < 0.86 ? "bar" : "roundedRect";
+    barCount = Math.ceil(plateCount * 0.85);
+    rectCount = plateCount - barCount;
+  } else if (layoutType === "frame_stack") {
+    barCount = Math.max(1, Math.round(plateCount * 0.15));
+    lShapeCount = Math.round(plateCount * 0.55);
+    rectCount = Math.max(0, plateCount - barCount - lShapeCount);
+  } else {
+    barCount = Math.round(plateCount * 0.3);
+    lShapeCount = Math.round(plateCount * 0.3);
+    rectCount = Math.max(0, plateCount - barCount - lShapeCount);
   }
-  if (layoutType === "frame_stack") {
-    if (r < 0.55) {
-      return "lShape";
-    }
-    if (r < 0.85) {
-      return "roundedRect";
-    }
-    return "bar";
+
+  const types = [
+    ...Array.from({ length: rectCount }, () => "roundedRect"),
+    ...Array.from({ length: lShapeCount }, () => "lShape"),
+    ...Array.from({ length: barCount }, () => "bar"),
+  ];
+
+  // 本数の多い板へ広い形状（roundedRect / lShape）、少ない板へ bar を優先割当
+  const sortedCounts = screwCounts.slice().sort((a, b) => b - a);
+  const plan = sortedCounts.map((need, idx) => ({
+    plateType: types[idx] ?? "roundedRect",
+    need,
+  }));
+
+  // z 順はランダムにシャッフルする
+  for (let i = plan.length - 1; i > 0; i -= 1) {
+    const j = randInt(rng, 0, i);
+    const tmp = plan[i];
+    plan[i] = plan[j];
+    plan[j] = tmp;
   }
-  if (r < 0.4) {
-    return "roundedRect";
-  }
-  if (r < 0.7) {
-    return "lShape";
-  }
-  return "bar";
+
+  return plan;
 }
 
-function makeBarCandidate(rng, anchor, freeSlots, forceOrtho) {
-  const thickness = randInt(rng, 52, 74);
+function makeBarCandidate(rng, anchor, freeSlots, forceOrtho, need = 3) {
+  const minThick = need >= 5 ? 64 : need === 4 ? 58 : 52;
+  const thickness = randInt(rng, minThick, 76);
+  const desiredDist = Math.min(255, Math.max(110, (need - 1) * 46));
   let target = null;
   if (freeSlots.length > 1) {
     const candidates = freeSlots.filter((s) => s !== anchor);
@@ -288,15 +310,15 @@ function makeBarCandidate(rng, anchor, freeSlots, forceOrtho) {
         s,
         d: Math.hypot(s.x - anchor.x, s.y - anchor.y),
       }));
-      scored.sort((a, b) => Math.abs(a.d - 115) - Math.abs(b.d - 115));
-      target = scored[randInt(rng, 0, Math.min(4, scored.length - 1))].s;
+      scored.sort((a, b) => Math.abs(a.d - desiredDist) - Math.abs(b.d - desiredDist));
+      target = scored[randInt(rng, 0, Math.min(6, scored.length - 1))].s;
     }
   }
 
   let cx = anchor.x;
   let cy = anchor.y;
   let rotation = 0;
-  let length = randInt(rng, 165, 295);
+  let length = Math.max(150, Math.min(340, randInt(rng, Math.floor(desiredDist + 65), 340)));
 
   if (target) {
     const dist = Math.hypot(target.x - anchor.x, target.y - anchor.y);
@@ -308,7 +330,11 @@ function makeBarCandidate(rng, anchor, freeSlots, forceOrtho) {
         ? 0
         : 90
       : round1(normalizeBarAngle(rawDeg));
-    length = Math.max(150, Math.min(340, round1(dist + thickness + randInt(rng, 14, 52))));
+    const minLenForNeed = Math.min(340, Math.max(150, (need - 1) * 45 + 52));
+    length = Math.max(
+      minLenForNeed,
+      Math.min(340, round1(dist + thickness + randInt(rng, 14, 52))),
+    );
   } else {
     rotation = forceOrtho ? (rng() < 0.5 ? 0 : 90) : round1(randInt(rng, -85, 85));
   }
@@ -326,8 +352,8 @@ function makeBarCandidate(rng, anchor, freeSlots, forceOrtho) {
     return plate;
   }
 
-  for (let shrink = 0; shrink < 4; shrink += 1) {
-    const nextLength = plate.length - 26;
+  for (let shrink = 0; shrink < 5; shrink += 1) {
+    const nextLength = plate.length - 22;
     if (nextLength < 150) {
       break;
     }
@@ -596,6 +622,7 @@ function tryBuildCandidate(bandConfig, stageId, layoutType, stageSeed, trials) {
   }
 
   const screwCounts = distributeScrews(rng, plateCount, totalScrews);
+  const platePlan = buildPlatePlan(rng, layoutType, screwCounts);
   const slots = buildHexSlots(rng);
   if (slots.length < totalScrews) {
     return { candidate: null, reason: "insufficientSlots" };
@@ -607,7 +634,7 @@ function tryBuildCandidate(bandConfig, stageId, layoutType, stageSeed, trials) {
   let nextScrewIdx = 0;
 
   for (let pi = 0; pi < plateCount; pi += 1) {
-    const need = screwCounts[pi];
+    const { plateType, need } = platePlan[pi];
     const freeSlots = slots.filter((_, idx) => !usedSlotIndices.has(idx));
     if (freeSlots.length < need) {
       return { candidate: null, reason: "slotsExhausted" };
@@ -618,11 +645,10 @@ function tryBuildCandidate(bandConfig, stageId, layoutType, stageSeed, trials) {
 
     for (let attempt = 0; attempt < 35; attempt += 1) {
       const anchor = pick(rng, freeSlots);
-      const plateType = choosePlateType(rng, layoutType);
       let geom = null;
 
       if (plateType === "bar") {
-        geom = makeBarCandidate(rng, anchor, freeSlots, layoutType === "frame_stack");
+        geom = makeBarCandidate(rng, anchor, freeSlots, layoutType === "frame_stack", need);
       } else if (plateType === "roundedRect") {
         geom = makeRoundedRectCandidate(rng, anchor);
       } else {
@@ -870,6 +896,25 @@ function main() {
     `生成完了: ${stages.length}面 / 総試行 ${totalTries}回 / 所要 ${elapsedMs}ms / 出力先 ${options.out}\n`,
   );
   process.stdout.write(`レイアウト型分布: ${JSON.stringify(layoutDist)}\n`);
+  const shapeByLayout = {};
+  for (const s of stages) {
+    if (!shapeByLayout[s.layoutType]) {
+      shapeByLayout[s.layoutType] = { roundedRect: 0, bar: 0, lShape: 0, total: 0 };
+    }
+    for (const p of s.plates) {
+      shapeByLayout[s.layoutType][p.type] = (shapeByLayout[s.layoutType][p.type] ?? 0) + 1;
+      shapeByLayout[s.layoutType].total += 1;
+    }
+  }
+  for (const [lt, counts] of Object.entries(shapeByLayout)) {
+    const pct = (n) => `${((n / counts.total) * 100).toFixed(1)}%`;
+    process.stdout.write(
+      `形状内訳 [${lt}] (計${counts.total}枚): ` +
+        `roundedRect ${counts.roundedRect} (${pct(counts.roundedRect)}), ` +
+        `bar ${counts.bar} (${pct(counts.bar)}), ` +
+        `lShape ${counts.lShape} (${pct(counts.lShape)})\n`,
+    );
+  }
   for (const r of bandReports) {
     process.stdout.write(
       `帯${r.band} (${r.count}面, ${r.tries}試行): ` +

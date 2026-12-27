@@ -104,4 +104,39 @@ test("AC-17: レイアウト型3系統分散・必須メタ情報・難易度閾
   for (const key of ["bars_weave", "frame_stack", "scattered_layers"]) {
     assert.ok((layoutCounts[key] ?? 0) >= 10, `layout ${key} count=${layoutCounts[key] ?? 0}`);
   }
+
+  const shapeByLayout = {
+    bars_weave: { roundedRect: 0, bar: 0, lShape: 0, total: 0 },
+    frame_stack: { roundedRect: 0, bar: 0, lShape: 0, total: 0 },
+    scattered_layers: { roundedRect: 0, bar: 0, lShape: 0, total: 0 },
+  };
+  for (const stage of STAGES) {
+    const bucket = shapeByLayout[stage.layoutType];
+    for (const plate of stage.plates) {
+      bucket[plate.type] += 1;
+      bucket.total += 1;
+      if (stage.layoutType === "frame_stack" && plate.type === "bar") {
+        assert.ok(
+          plate.rotation === 0 || plate.rotation === 90,
+          `stage ${stage.id}: frame_stack bar rotation=${plate.rotation}`,
+        );
+      }
+    }
+    if (stage.layoutType === "bars_weave") {
+      const barCount = stage.plates.filter((p) => p.type === "bar").length;
+      const lCount = stage.plates.filter((p) => p.type === "lShape").length;
+      assert.ok(
+        barCount / stage.plates.length >= 0.85,
+        `stage ${stage.id}: bars_weave bar ratio ${barCount}/${stage.plates.length} < 0.85`,
+      );
+      assert.equal(lCount, 0, `stage ${stage.id}: bars_weave should not contain lShape`);
+    }
+  }
+
+  assert.ok(shapeByLayout.bars_weave.bar / shapeByLayout.bars_weave.total >= 0.85);
+  assert.ok(shapeByLayout.frame_stack.lShape / shapeByLayout.frame_stack.total >= 0.45);
+  assert.ok(shapeByLayout.frame_stack.bar / shapeByLayout.frame_stack.total >= 0.1);
+  assert.ok(shapeByLayout.scattered_layers.roundedRect / shapeByLayout.scattered_layers.total >= 0.2);
+  assert.ok(shapeByLayout.scattered_layers.bar / shapeByLayout.scattered_layers.total >= 0.2);
+  assert.ok(shapeByLayout.scattered_layers.lShape / shapeByLayout.scattered_layers.total >= 0.2);
 });

@@ -282,6 +282,77 @@ test("AC-10 / AC-11: 無制限 Undo（落下後・連鎖後・詰み後）と re
   assert.equal(u0.moves, 0);
   assert.equal(undo(u0), null);
 
+  // 連鎖後 Undo の完全復元アサーション
+  const chainStage = {
+    id: 908,
+    plates: [
+      { id: "p0", type: "roundedRect", x: 20, y: 20, w: 320, h: 300, r: 12, rotation: 0, z: 0 },
+    ],
+    screws: [
+      { id: "a1", plateId: "p0", x: 60, y: 60, color: 0 },
+      { id: "a2", plateId: "p0", x: 110, y: 60, color: 0 },
+      { id: "a3", plateId: "p0", x: 160, y: 60, color: 0 },
+      { id: "b1", plateId: "p0", x: 210, y: 60, color: 1 },
+      { id: "b2", plateId: "p0", x: 260, y: 60, color: 1 },
+      { id: "b3", plateId: "p0", x: 60, y: 120, color: 1 },
+      { id: "c1", plateId: "p0", x: 110, y: 120, color: 2 },
+    ],
+    boxQueue: [0, 3, 1, 2],
+  };
+  let cState = createInitialState(chainStage);
+  cState = tapScrew(cState, "b1").state;
+  cState = tapScrew(cState, "b2").state;
+  cState = tapScrew(cState, "b3").state;
+  cState = tapScrew(cState, "c1").state;
+  cState = tapScrew(cState, "a1").state;
+  cState = tapScrew(cState, "a2").state;
+  const beforeChain = cState;
+  const afterChainRes = tapScrew(beforeChain, "a3");
+  assert.ok(afterChainRes.events.some((ev) => ev.type === "bufferToBox"));
+  const undoneChain = undo(afterChainRes.state);
+  assert.deepEqual(undoneChain.activePlateIds, beforeChain.activePlateIds);
+  assert.deepEqual(undoneChain.remainingScrewIds, beforeChain.remainingScrewIds);
+  assert.deepEqual(undoneChain.boxes, beforeChain.boxes);
+  assert.deepEqual(undoneChain.queue, beforeChain.queue);
+  assert.deepEqual(undoneChain.buffer, beforeChain.buffer);
+  assert.equal(undoneChain.moves, beforeChain.moves);
+  assert.equal(undoneChain.bufferUsedCount, beforeChain.bufferUsedCount);
+  assert.equal(undoneChain.status, "playing");
+
+  // 詰み後 Undo の完全復元アサーション
+  const deadStage = {
+    id: 909,
+    plates: [
+      { id: "p0", type: "roundedRect", x: 20, y: 20, w: 320, h: 300, r: 12, rotation: 0, z: 0 },
+    ],
+    screws: [
+      { id: "d0", plateId: "p0", x: 60, y: 60, color: 2 },
+      { id: "d1", plateId: "p0", x: 110, y: 60, color: 2 },
+      { id: "d2", plateId: "p0", x: 160, y: 60, color: 2 },
+      { id: "d3", plateId: "p0", x: 210, y: 60, color: 3 },
+      { id: "d4", plateId: "p0", x: 260, y: 60, color: 3 },
+      { id: "d5", plateId: "p0", x: 60, y: 120, color: 3 },
+    ],
+    boxQueue: [0, 1],
+  };
+  let dState = createInitialState(deadStage);
+  dState = tapScrew(dState, "d0").state;
+  dState = tapScrew(dState, "d1").state;
+  dState = tapScrew(dState, "d2").state;
+  dState = tapScrew(dState, "d3").state;
+  const beforeDead = dState;
+  const afterDeadRes = tapScrew(beforeDead, "d4");
+  assert.equal(afterDeadRes.state.status, "deadlock");
+  const undoneDead = undo(afterDeadRes.state);
+  assert.equal(undoneDead.status, "playing");
+  assert.deepEqual(undoneDead.activePlateIds, beforeDead.activePlateIds);
+  assert.deepEqual(undoneDead.remainingScrewIds, beforeDead.remainingScrewIds);
+  assert.deepEqual(undoneDead.boxes, beforeDead.boxes);
+  assert.deepEqual(undoneDead.queue, beforeDead.queue);
+  assert.deepEqual(undoneDead.buffer, beforeDead.buffer);
+  assert.equal(undoneDead.moves, beforeDead.moves);
+  assert.equal(undoneDead.bufferUsedCount, beforeDead.bufferUsedCount);
+
   const reset = restart(stage);
   assert.deepEqual(reset.remainingScrewIds, s0.remainingScrewIds);
   assert.deepEqual(reset.buffer, [null, null, null, null, null]);
