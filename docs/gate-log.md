@@ -241,3 +241,108 @@
 ### 引き継ぎ・申し送り（自動承認時）
 - 非ブロック残件（Low バグ・任意指摘等）: **なし**（工程2時点）。工程3（実装）では、`docs/design.md` の実装ステップ（第8節）と単一モジュール原則（`js/geometry.js`）・決定論的出力（`GENERATOR_META` に `elapsedMs` / 時刻を含めない）・`@media (max-width: 389px)` での左右枠線・パディング `0px` を忠実に実装し、工程4（QA）では第7節の `AC-01`〜`AC-34` 個別表を全件実測検証すること。
 - 人間承認待ちの不可逆操作: GitHub リポジトリ作成、`git push`、GitHub Pages 公開は **ES-01** により未承認・人間判断待ち。
+
+---
+
+## ゲート判定記録 — 完了前判定（1 周目）
+
+### 前提
+- 対象ゲート・周回数: 完了前判定 / 1 周目
+- ブランチ / コミットハッシュ: `main` / `9bfe55e`（`9bfe55e20ac904557a3cc680b653540e00cd46ff`）
+- 確認した入力ファイル・正本:
+  - `.agents/agents/approver.md`
+  - `.agents/agents/references-gate-criteria.md`
+  - `docs/brief.md`（正本：262行）
+  - `docs/requirements.md`（工程1承認済み：412行）
+  - `docs/design.md`（工程2承認済み：755行）
+  - `docs/qa-log.md`（工程4・QA 2周目＋必須-1差分再確認：388行）
+  - `docs/review.md`（工程5・レビュー 1〜2周目：236行）
+  - `docs/gate-log.md`（ゲート1・ゲート2判定記録：243行）
+  - `README.md`（98行）
+  - 実装・テスト・生成スクリプト一式（`index.html`, `style.css`, `js/{geometry,logic,main,stages}.js`, `tools/generate-stages.mjs`, `tests/{generator,geometry,logic,stages}.test.mjs`）
+
+### 決めたこと
+- 判定結果: **自動承認**
+- 判定理由要約: 完了前判定に適用される全ハードゲート（HG-01〜HG-11）を実測証跡付きで満たし、エスカレーション条件（ES-01〜ES-08）への該当もゼロであるため、`AA-01`〜`AA-05` に基づき自動承認とする。QA の Critical / High / Medium = **0**（Low 4件残存）および Reviewer の必須指摘 = **0**（任意 8件残存）につき、`HG-09` の確定ルールにより非ブロック残件を記録して通過させる。
+
+### 決めていないこと（未決事項）
+- 完了前判定をブロックする未決事項: **なし**
+- 人間承認待ちの不可逆操作（**ES-01** により自動承認対象外・停止して明示承認待ち）:
+  - GitHub リポジトリ作成
+  - `git push`
+  - GitHub Pages 公開
+- 任意改善・最終確認事項（非ブロック）: 下記「引き継ぎ・申し送り」の Low 4件・任意 8件、および人間による見た目の最終確認・実機（Safari / Firefox / iOS・Android・実聴・振動）確認。
+
+### 観点別合否（ハードゲート）
+| ID | 基準 | 合否 | 根拠証跡（実測結果・ファイル参照） |
+|---|---|---|---|
+| HG-01 | 確定済み前提の反映・既決事項の再質問禁止 | 合格 | `docs/brief.md` の全確定前提（6役体制、オリジナルタイトル「ねじはずし工房」、ゲーム仕様、逆算方式40ステージ5帯配分、`js/geometry.js` 単一モジュール、UI 非依存ロジック、WebAudio 合成、`localStorage` のみ、ES-01 停止、ES-02 削除なし）が実装・テスト・文書に反映済み。既決事項の再質問なし。 |
+| HG-02 | 正本ファイルとの事実照合（創作・推測の排除） | 合格 | 実装・`docs/qa-log.md`・`docs/review.md`・`README.md` の事実記載がディスク実物と一致。`GENERATOR_META` に時刻・`elapsedMs` 不含（`META_HAS_TIME: false`）を確認。 |
+| HG-03 | 変更範囲の遵守・単一ライター原則 | 合格 | `git status --short` クリーン。`git diff --stat eb7897f..HEAD` は新規 17 ファイル（`22,226 insertions(+)`）、`git diff --diff-filter=D --name-only eb7897f..HEAD` 空（削除 0 件）。`git log --name-status eb7897f..HEAD` で各工程コミットが単一ライター範囲のみ、`1b4edc4` は `style.css:370` の `pointer-events: none;` 1行追加のみを確認。 |
+| HG-04 | 必須構造・引き継ぎ成果物の完全性 | 合格 | `docs/requirements.md`（`:5,:26,:37`）・`docs/design.md`（`:5,:26,:47`）・`docs/qa-log.md`（`:3,:30,:40`）・`docs/review.md`（1周目 `:3,:32,:38`／2周目 `:175,:185,:190`）の冒頭3項目が欠落なく存在。`README.md` に必須3項目（ローカル起動 `:35-47`、ステージ再生成／シード変更 `:59-88`、GitHub Pages 有効化 `:90-98`）が記載され、参照ファイル全件実在。 |
+| HG-05 | 完了条件の検証可能性 | 合格 | `docs/requirements.md` および `docs/design.md` に `AC-01`〜`AC-34`（各 34 件、重複・欠番なし）が定義され、`docs/qa-log.md` で全 34 件が個別判定済み。 |
+| HG-06 | 設計書・要件書との一致とスコープ外追加の禁止 | 合格 | スコープ外語句（`ranking`/`billing`/`stripe`/`adsense`/`matter.js`/`box2d`/`cannon.js`/`drill`）および `<canvas>` は 0 件。`js/geometry.js` の公開判定関数定義は単一箇所のみ（二重実装 0 件）で `js/logic.js`, `js/main.js`, `tools/generate-stages.mjs`, `tests/geometry.test.mjs`, `tests/stages.test.mjs` から import 共用。`js/geometry.js`・`js/logic.js` に DOM 参照 0 件（`NO_DOM_REFS`）。`style.css:889-896` の `prefers-reduced-motion: reduce`（`!important`）および `index.html:7` SVG data URI favicon を確認。 |
+| HG-07 | 報告内の数値的主張と実物の一致 | 合格 | `node --test` 実測 **20 / 20 PASS**（fail 0, skipped 0, todo 0, `142.9505ms`）。`GENERATOR_META`: `{"seed":20261227,"trials":50,"band":"all","limit":null,"totalTries":763}`。40ステージ全件の帯別分布・レイアウト型件数・実板形状内訳（下表）が `docs/qa-log.md` 2周目記録と一致（Band 2/3 の `initialBoxReadyRatio` 中央値は厳密値 `0.54595` / `0.42265` で、`toFixed(4)` は `0.5459` / `0.4226`、四捨五入は `docs/qa-log.md:299-300` の `0.5459` / `0.4227` と丸め差の範囲で一致）。`wc -l`：`index.html` 284, `style.css` 896（1周目895＋`1b4edc4` の1行）, `js/geometry.js` 481, `js/logic.js` 542, `js/main.js` 1317, `js/stages.js` 14937, `tools/generate-stages.mjs` 931, `tests/generator.test.mjs` 34, `tests/geometry.test.mjs` 122, `tests/logic.test.mjs` 408, `tests/stages.test.mjs` 142, `README.md` 98。 |
+| HG-08 | 検証網羅性（Coverage Gate）と証拠ベースの合否判定 | 合格 | `AC-01`〜`AC-34` 全 **34 / 34 合格**（未検証 0 件）。`node --test` **20 / 20 PASS**、設計 4.4 節の全帯閾値チェック **`THRESHOLD_CHECK_FAILS: 0 / 40`**。QA 隔離ヘッドレス Chrome 実測（`consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`, `externalRequests: []`）および必須-1修正後の実ブラウザヒットテスト（`hitMatched: 135 / 135 = 100%`）を確認済み。なおカバレッジ率等の別途定量目標指定はなし。 |
+| HG-09 | 重大度ルールと最終判定の整合性 | 合格 | QA 最新残件：Critical **0** / High **0** / Medium **0** / Low **4**（Bug 3, 4, 5, 7視覚側）。Reviewer 2周目：必須 **0** / 任意 **8**（任意-1〜8）。確定運用ルールに基づき、Critical/High/Medium および必須指摘がゼロのため Low・任意残件を記録のうえ自動承認とする。 |
+| HG-10 | 必須セキュリティ・コード衛生・公開禁止チェック | 合格 | `grep` スキャンで `SECURITY_CLEAN`・`STAGES_CLEAN`（シークレット／認証情報／個人パス `/Users/`, `/Volumes/`, `gassy0514`／TODO・FIXME／`console.log`・`console.debug`／`innerHTML`・`outerHTML`・`document.write`・`insertAdjacentHTML`・`eval`・`new Function`／`fetch`・`XHR`・`WebSocket` すべて 0 件）。`https?://` 一致は `index.html:7` SVG data URI 名前空間、`js/main.js:19` `SVG_NS`、`README.md:47,98` 例示URLのみ。`js/main.js:102-130` で `localStorage` 全読み書きの `try/catch` 保護を確認。 |
+| HG-11 | ライセンス・出典表示の保持 | 合格 | `.agents/skills/frontend-design/LICENSE.txt`（10,174 bytes）実在、`.agents/agents/references-gate-criteria.md:77,84` および `.agents/agents/approver.md:122` の出典・MIT License 表記が欠落・改変なく保持されていることを確認。 |
+| HG-12 | 差し戻し時の最小修正範囲の特定（差し戻し品質ゲート） | 対象外 | 差し戻し非発生（全適用ハードゲート合格）。 |
+
+### 実測確認済み：全40ステージ統計（`js/stages.js` 読み取り専用実測）
+- `GENERATOR_META`: `seed=20261227`, `trials=50`, `band="all"`, `limit=null`, `totalTries=763`（時刻・経過時間不含）
+- 帯別分布（min / med / max）：
+
+| 帯 | 面数 | ネジ数 (min/med/max) | 板数 (min/med/max) | 色数 | 重なり深さ (min/med/max) | 覆われ割合 (min/med/max) | 初期箱入り率 (min/med/max) | 素朴戦略詰み率 (min/med/max) | 空き穴中央値 (min/med/max) | レイアウト型 |
+|---|---:|---|---|---|---|---|---|---|---|---|
+| 帯1 (1-5) | 5 | 12 / 18 / 18 | 3 / 4 / 4 | 3 | 2 / 3 / 3 | 0.1111 / 0.1667 / 0.4444 | 0.6 / 0.7 / 0.75 | 0 / 0 / 0 | 0 / 0 / 1 | `bars_weave`:2, `frame_stack`:2, `scattered_layers`:1 |
+| 帯2 (6-15) | 10 | 21 / 21 / 27 | 4 / 5 / 6 | 4 | 2 / 3 / 4 | 0.1905 / 0.2619 / 0.3333 | 0.381 / 0.5459 / 0.6316 | 0 / 0 / 0 | 0 / 0 / 0 | `frame_stack`:4, `scattered_layers`:3, `bars_weave`:3 |
+| 帯3 (16-25) | 10 | 30 / 33 / 36 | 6 / 7 / 7 | 5 | 3 / 3 / 4 | 0.2121 / 0.2727 / 0.4167 | 0.3636 / 0.4226 / 0.5238 | 0 / 0 / 0 | 0 / 0 / 2.5 | `scattered_layers`:4, `bars_weave`:3, `frame_stack`:3 |
+| 帯4 (26-35) | 10 | 36 / 40.5 / 42 | 7 / 8.5 / 9 | 6 | 3 / 3 / 5 | 0.2564 / 0.2857 / 0.4762 | 0.2727 / 0.3757 / 0.4828 | 0.04 / 0.13 / 0.2 | 0 / 0 / 1 | `bars_weave`:4, `frame_stack`:3, `scattered_layers`:3 |
+| 帯5 (36-40) | 5 | 45 / 45 / 45 | 9 / 9 / 10 | 7 | 4 / 4 / 5 | 0.3333 / 0.4222 / 0.5333 | 0.2917 / 0.3214 / 0.4286 | 0.04 / 0.06 / 0.1 | 0 / 0 / 2 | `frame_stack`:2, `scattered_layers`:2, `bars_weave`:1 |
+
+※ Band 2 / Band 3 の `initialBoxReadyRatio` 中央値は厳密値 `0.54595` / `0.42265`（JS `toFixed(4)` 出力 `0.5459` / `0.4226`）。
+- レイアウト型件数・実板形状内訳（全40面・計 264 板）：
+  - `bars_weave`（13面・82枚）：`bar` **75 (91.5%)**, `roundedRect` **7 (8.5%)**, `lShape` **0 (0.0%)**
+  - `frame_stack`（14面・90枚）：`lShape` **49 (54.4%)**, `roundedRect` **26 (28.9%)**, `bar` **15 (16.7%・全15本 `rotation` 0°/90° のみ)**
+  - `scattered_layers`（13面・92枚）：`roundedRect` **34 (37.0%)**, `bar` **29 (31.5%)**, `lShape` **29 (31.5%)**
+  - 素材分布：`midWood`:64, `slate`:57, `darkWood`:49, `metal`:48, `lightWood`:46
+
+### エスカレーション条件（ES-01〜ES-08）確認
+- 該当有無: **なし**（ただし不可逆操作は自動承認対象外として分離・人間承認待ち）
+  - **ES-01（不可逆操作・外部影響）**: 現時点で未実行（`git remote -v` 空、push / リポジトリ作成 / Pages 公開 / 外部送信 / CI 変更なし）。完了報告後の **GitHub リポジトリ作成・`git push`・GitHub Pages 公開** は **ES-01** のため自動承認せず人間承認待ちとする。
+  - **ES-02（破壊的操作・無承認削除）**: 該当なし（`git diff --diff-filter=D --name-only eb7897f..HEAD` 空）。
+  - **ES-03（差し戻し上限・3周目突入）**: 該当なし（ゲート1: 1周目承認、ゲート2: 2周目承認、QA: 2周目＋差分再確認合格、レビュー: 2周目承認、完了前判定: 1周目）。3周目突入なし。
+  - **ES-04（コンフリクト・ファイル間矛盾）**: 該当なし（Git コンフリクトなし、成果物間矛盾なし）。
+  - **ES-05（未決事項残存・要件ギャップ）**: 該当なし（進行を止める必須未決事項 0 件）。
+  - **ES-06（重大な仕様・スコープ・外部契約変更）**: 該当なし。
+  - **ES-07（Critical 不具合・認証/認可/PII/CORS 変更）**: 該当なし（Critical 0 件、外部 API・個人情報・認証なし、`localStorage` のみ）。
+  - **ES-08（境界逸脱）**: 該当なし（すべての参照・読み取り専用コマンドは `/Volumes/RHSSD/02_開発/neji` 内）。
+
+### 自動承認条件（AA-01〜AA-05）確認
+- **AA-01**: 満たす（適用ハードゲート HG-01〜HG-11 全件合格、HG-12 対象外）。
+- **AA-02**: 満たす（ES-01〜ES-08 該当ゼロ）。
+- **AA-03**: 満たす（作成・修正者と独立した判定。`docs/gate-log.md` 末尾追記および読み取り専用コマンドのみ実施）。
+- **AA-04**: 満たす（確定基準外の主観・好み・スタイル指摘を理由に差し戻していない）。
+- **AA-05**: 満たす（既存記録を保持して本記録を `docs/gate-log.md` 末尾へ追記記録済み）。
+
+### 引き継ぎ・申し送り（自動承認時）
+- **非ブロック残件（QA Low 4件）**:
+  - **Bug 3**（Low）：参考幅 `360×740` での最小ネジタップ領域 `41.07px`（主保証幅 `390×844` は `45.22px`、PC `1280×800` は `67.66px` で合格）
+  - **Bug 4**（Low）：スマホ幅 `390×844` ヘッダー中央 HUD 数値列の水平間隔がやや狭い
+  - **Bug 5**（Low）：クリアモーダル「次のステージ」ボタン末尾 `arrow-right` アイコンに関する `docs/design.md:158` vs `:249`（`index.html:257-260`）の記述矛盾
+  - **Bug 7（視覚側のみ）**（Low）：中心点は上板外だが視覚円 `r=13` が上板下に部分的に潜る外せるネジ（168/873本。なおヒット領域遮蔽は `1b4edc4` の `style.css:370` `pointer-events: none;` により実測 135/135 = 100% 解消済み）
+- **非ブロック残件（Reviewer 任意 8件）**:
+  - **任意-1**：`index.html:100` SVG 親 `role="img"` と子 `role="button"` の ARIA 互換性（`docs/design.md:614` 由来）
+  - **任意-2**：`docs/design.md:158` vs `:249` の「次のステージ」矢印アイコン記述矛盾（QA Bug 5）
+  - **任意-3**：外せるネジ視覚円 `r=13` の上板への部分潜り込み（168/873本、QA Bug 7 視覚側）
+  - **任意-4**：スマホ幅ヘッダー HUD 間隔（QA Bug 4）および参考幅 `360×740` タップ領域 `41.07px`（QA Bug 3）
+  - **任意-5**：モーダル `Tab` フォーカストラップ／`Escape` 閉じ・一覧戻り時フォーカス復元補強（`js/main.js:932-948, 1291-1294`）
+  - **任意-6**：`js/main.js:766, 885` の `querySelector` セレクタ補間の防御的エスケープ（`CSS.escape` 等）
+  - **任意-7**：`js/geometry.js:195-242` の `ownerZ` 解決重複整理と `tools/generate-stages.mjs:166-203` の空文字 CLI 引数ガード
+  - **任意-8**：詰みモーダルの実ブラウザ UI スクリーンショット補完（AC-08 単体・詰み後 Undo 自動テスト・DOM 配線は検証済み）
+- **人間承認待ちの不可逆操作（ES-01）**:
+  - GitHub リポジトリ作成
+  - `git push`
+  - GitHub Pages 公開
+  ※ 上記はいずれも未実行・未承認であり、完了報告後、人間の明示承認を得るまで実行しない。
