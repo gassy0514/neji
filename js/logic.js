@@ -4,6 +4,7 @@ import {
   BUFFER_CAPACITY,
   isScrewCovered,
 } from "./geometry.js";
+import { clonePoses, initPhysics, settlePhysics } from "./physics.js";
 
 const CHAIN_GUARD_LIMIT = 100;
 
@@ -17,6 +18,7 @@ function cloneBuffer(buffer) {
 
 function createSnapshot(state) {
   return {
+    platePoses: clonePoses(state.platePoses),
     activePlateIds: state.activePlateIds.slice(),
     remainingScrewIds: state.remainingScrewIds.slice(),
     boxes: cloneBoxes(state.boxes),
@@ -25,6 +27,8 @@ function createSnapshot(state) {
     buffer: cloneBuffer(state.buffer),
     moves: state.moves,
     bufferUsedCount: state.bufferUsedCount,
+    comboCount: state.comboCount,
+    lastPhysicsTag: state.lastPhysicsTag,
     status: state.status,
   };
 }
@@ -60,11 +64,15 @@ export function createInitialState(stage) {
     }
   }
 
+  const { massProps, poses } = initPhysics(stage.plates);
+
   return {
     stageId: stage.id,
     plates: stage.plates,
-    activePlateIds: stage.plates.map((plate) => plate.id),
     screws: stage.screws,
+    massProps,
+    platePoses: clonePoses(poses),
+    activePlateIds: stage.plates.map((plate) => plate.id),
     remainingScrewIds: stage.screws.map((screw) => screw.id),
     boxes,
     nextBoxId,
@@ -72,6 +80,8 @@ export function createInitialState(stage) {
     buffer: Array.from({ length: BUFFER_CAPACITY }, () => null),
     moves: 0,
     bufferUsedCount: 0,
+    comboCount: 0,
+    lastPhysicsTag: "",
     status: "playing",
     history: [],
   };
@@ -86,7 +96,9 @@ export function getFreeScrews(state) {
   const activePlates = getActivePlates(state);
   const remainingSet = new Set(state.remainingScrewIds);
   return state.screws.filter(
-    (screw) => remainingSet.has(screw.id) && !isScrewCovered(screw, activePlates),
+    (screw) =>
+      remainingSet.has(screw.id) &&
+      !isScrewCovered(screw, activePlates, state.platePoses),
   );
 }
 
@@ -94,7 +106,9 @@ export function getCoveredScrews(state) {
   const activePlates = getActivePlates(state);
   const remainingSet = new Set(state.remainingScrewIds);
   return state.screws.filter(
-    (screw) => remainingSet.has(screw.id) && isScrewCovered(screw, activePlates),
+    (screw) =>
+      remainingSet.has(screw.id) &&
+      isScrewCovered(screw, activePlates, state.platePoses),
   );
 }
 
@@ -120,7 +134,15 @@ export function findTargetBoxIndex(boxes, color) {
   return -1;
 }
 
-function handleBoxCompletionAndChains(boxIndex, boxes, queue, buffer, nextBoxIdRef, events) {
+function handleBoxCompletionAndChains(
+  boxIndex,
+  boxes,
+  queue,
+  buffer,
+  nextBoxIdRef,
+  comboRef,
+  events,
+) {
   let completedBoxIndex = boxIndex;
   let guard = 0;
 
@@ -136,6 +158,7 @@ function handleBoxCompletionAndChains(boxIndex, boxes, queue, buffer, nextBoxIdR
       boxIndex: completedBoxIndex,
       boxId: completedBox.id,
       color: completedBox.color,
+      comboCount: comboRef.value,
     });
 
     if (queue.length > 0) {
@@ -170,6 +193,7 @@ function handleBoxCompletionAndChains(boxIndex, boxes, queue, buffer, nextBoxIdR
       targetBox.count += 1;
       buffer[i] = null;
       movedAny = true;
+      comboRef.value += 1;
 
       events.push({
         type: "bufferToBox",
@@ -179,6 +203,7 @@ function handleBoxCompletionAndChains(boxIndex, boxes, queue, buffer, nextBoxIdR
         boxIndex: targetIdx,
         boxId: targetBox.id,
         slotIndex,
+        comboCount: comboRef.value,
       });
 
       if (targetBox.count >= BOX_CAPACITY) {
@@ -193,7 +218,9 @@ function handleBoxCompletionAndChains(boxIndex, boxes, queue, buffer, nextBoxIdR
   }
 }
 
-export function tapScrew(state, screwId) {
+export function tapScrew(state, screwId, options = {}) {
+  const recordFrames = Boolean(options?.recordFrames);
+
   if (state.status !== "playing") {
     return {
       state,
@@ -205,6 +232,7 @@ export function tapScrew(state, screwId) {
           message: "いまは操作できません",
         },
       ],
+      frames: [],
     };
   }
 
@@ -221,11 +249,12 @@ export function tapScrew(state, screwId) {
           message: "そのネジはすでに外れています",
         },
       ],
+      frames: [],
     };
   }
 
   const activePlates = getActivePlates(state);
-  if (isScrewCovered(screw, activePlates)) {
+  if (isScrewCovered(screw, activePlates, state.platePoses)) {
     return {
       state,
       events: [
@@ -236,6 +265,7 @@ export function tapScrew(state, screwId) {
           message: "上の板に覆われているため外せません",
         },
       ],
+      frames: [],
     };
   }
 
@@ -253,11 +283,11 @@ export function tapScrew(state, screwId) {
           message: "空き穴がいっぱいのため外せません",
         },
       ],
+      frames: [],
     };
   }
 
   const snapshot = createSnapshot(state);
-  const nextActivePlateIds = state.activePlateIds.slice();
   const nextRemainingScrewIds = state.remainingScrewIds.slice();
   nextRemainingScrewIds.splice(remainingIdx, 1);
 
@@ -267,12 +297,14 @@ export function tapScrew(state, screwId) {
   const nextBoxIdRef = { value: state.nextBoxId };
   const nextMoves = state.moves + 1;
   let nextBufferUsedCount = state.bufferUsedCount;
+  const comboRef = { value: state.comboCount };
   const events = [];
 
   if (targetBoxIdx !== -1) {
     const targetBox = nextBoxes[targetBoxIdx];
     const slotIndex = targetBox.count;
     targetBox.count += 1;
+    comboRef.value += 1;
     events.push({
       type: "screwToBox",
       screwId: screw.id,
@@ -280,10 +312,12 @@ export function tapScrew(state, screwId) {
       boxIndex: targetBoxIdx,
       boxId: targetBox.id,
       slotIndex,
+      comboCount: comboRef.value,
     });
   } else {
     nextBuffer[emptyBufferIdx] = { screwId: screw.id, color: screw.color };
     nextBufferUsedCount += 1;
+    comboRef.value = 0;
     events.push({
       type: "screwToBuffer",
       screwId: screw.id,
@@ -292,23 +326,63 @@ export function tapScrew(state, screwId) {
     });
   }
 
-  const remainingSet = new Set(nextRemainingScrewIds);
-  let plateRemaining = 0;
-  for (let i = 0; i < state.screws.length; i += 1) {
-    const item = state.screws[i];
-    if (item.plateId === screw.plateId && remainingSet.has(item.id)) {
-      plateRemaining += 1;
-    }
+  const physicsResult = settlePhysics(
+    state.plates,
+    state.screws,
+    nextRemainingScrewIds,
+    state.platePoses,
+    state.massProps,
+    { recordFrames },
+  );
+
+  const nextPlatePoses = clonePoses(physicsResult.poses);
+  const nextActivePlateIds = state.plates
+    .filter((plate) => nextPlatePoses[plate.id]?.state !== "fallen")
+    .map((plate) => plate.id);
+
+  const chainSet = new Set(physicsResult.chainDroppedPlateIds);
+  for (let i = 0; i < physicsResult.swungPlateIds.length; i += 1) {
+    const plateId = physicsResult.swungPlateIds[i];
+    events.push({
+      type: "plateSwing",
+      plateId,
+      fromAngle: state.platePoses[plateId]?.angle ?? 0,
+      toAngle: nextPlatePoses[plateId]?.angle ?? 0,
+    });
   }
-  if (plateRemaining === 0) {
-    const plateIdx = nextActivePlateIds.indexOf(screw.plateId);
-    if (plateIdx !== -1) {
-      nextActivePlateIds.splice(plateIdx, 1);
-      events.push({
-        type: "plateFall",
-        plateId: screw.plateId,
-      });
-    }
+  for (let i = 0; i < physicsResult.droppedPlateIds.length; i += 1) {
+    const plateId = physicsResult.droppedPlateIds[i];
+    events.push({
+      type: "plateDrop",
+      plateId,
+      isChain: chainSet.has(plateId),
+    });
+  }
+  for (let i = 0; i < physicsResult.landedPlateIds.length; i += 1) {
+    const plateId = physicsResult.landedPlateIds[i];
+    events.push({
+      type: "plateRest",
+      plateId,
+      supportPlateIds: nextPlatePoses[plateId]?.supportPlateIds?.slice() ?? [],
+    });
+  }
+  for (let i = 0; i < physicsResult.fallenPlateIds.length; i += 1) {
+    const plateId = physicsResult.fallenPlateIds[i];
+    events.push({
+      type: "plateFall",
+      plateId,
+    });
+  }
+
+  let nextLastPhysicsTag = state.lastPhysicsTag;
+  if (physicsResult.fallenPlateIds.length > 0) {
+    nextLastPhysicsTag = "FALL";
+  } else if (physicsResult.landedPlateIds.length > 0) {
+    nextLastPhysicsTag = "REST";
+  } else if (physicsResult.swungPlateIds.length > 0) {
+    nextLastPhysicsTag = "SWING";
+  } else if (physicsResult.droppedPlateIds.length > 0) {
+    nextLastPhysicsTag = "DROP";
   }
 
   if (targetBoxIdx !== -1 && nextBoxes[targetBoxIdx].count >= BOX_CAPACITY) {
@@ -318,6 +392,7 @@ export function tapScrew(state, screwId) {
       nextQueue,
       nextBuffer,
       nextBoxIdRef,
+      comboRef,
       events,
     );
   }
@@ -335,6 +410,7 @@ export function tapScrew(state, screwId) {
       stars: calcStars(nextBufferUsedCount),
     });
   } else if (nextBuffer.every((slot) => slot !== null)) {
+    const remainingSet = new Set(nextRemainingScrewIds);
     const activeSet = new Set(nextActivePlateIds);
     const updatedActivePlates = state.plates.filter((plate) => activeSet.has(plate.id));
     const hasBufferMatch = nextBuffer.some(
@@ -343,7 +419,7 @@ export function tapScrew(state, screwId) {
     const hasFreeMatch = state.screws.some(
       (item) =>
         remainingSet.has(item.id) &&
-        !isScrewCovered(item, updatedActivePlates) &&
+        !isScrewCovered(item, updatedActivePlates, nextPlatePoses) &&
         findTargetBoxIndex(nextBoxes, item.color) !== -1,
     );
     if (!hasBufferMatch && !hasFreeMatch) {
@@ -358,8 +434,10 @@ export function tapScrew(state, screwId) {
   const nextState = {
     stageId: state.stageId,
     plates: state.plates,
-    activePlateIds: nextActivePlateIds,
     screws: state.screws,
+    massProps: state.massProps,
+    platePoses: nextPlatePoses,
+    activePlateIds: nextActivePlateIds,
     remainingScrewIds: nextRemainingScrewIds,
     boxes: nextBoxes,
     nextBoxId: nextBoxIdRef.value,
@@ -367,11 +445,17 @@ export function tapScrew(state, screwId) {
     buffer: nextBuffer,
     moves: nextMoves,
     bufferUsedCount: nextBufferUsedCount,
+    comboCount: comboRef.value,
+    lastPhysicsTag: nextLastPhysicsTag,
     status: nextStatus,
     history: [...state.history, snapshot],
   };
 
-  return { state: nextState, events };
+  return {
+    state: nextState,
+    events,
+    frames: recordFrames ? physicsResult.frames ?? [] : [],
+  };
 }
 
 export function undo(state) {
@@ -382,8 +466,10 @@ export function undo(state) {
   return {
     stageId: state.stageId,
     plates: state.plates,
-    activePlateIds: previous.activePlateIds.slice(),
     screws: state.screws,
+    massProps: state.massProps,
+    platePoses: clonePoses(previous.platePoses),
+    activePlateIds: previous.activePlateIds.slice(),
     remainingScrewIds: previous.remainingScrewIds.slice(),
     boxes: cloneBoxes(previous.boxes),
     nextBoxId: previous.nextBoxId,
@@ -391,6 +477,8 @@ export function undo(state) {
     buffer: cloneBuffer(previous.buffer),
     moves: previous.moves,
     bufferUsedCount: previous.bufferUsedCount,
+    comboCount: previous.comboCount,
+    lastPhysicsTag: previous.lastPhysicsTag,
     status: previous.status,
     history: state.history.slice(0, -1),
   };
@@ -435,10 +523,10 @@ export function getHint(state) {
 
   if (boxCandidates.length > 0) {
     boxCandidates.sort((a, b) => {
-      const aDrops = a.plateRemaining === 1 ? 0 : 1;
-      const bDrops = b.plateRemaining === 1 ? 0 : 1;
-      if (aDrops !== bDrops) {
-        return aDrops - bDrops;
+      const aRank = a.plateRemaining === 1 ? 0 : a.plateRemaining === 2 ? 1 : 2;
+      const bRank = b.plateRemaining === 1 ? 0 : b.plateRemaining === 2 ? 1 : 2;
+      if (aRank !== bRank) {
+        return aRank - bRank;
       }
       if (a.plateRemaining !== b.plateRemaining) {
         return a.plateRemaining - b.plateRemaining;
@@ -446,14 +534,17 @@ export function getHint(state) {
       return compareId(a.screw.id, b.screw.id);
     });
     const best = boxCandidates[0];
+    let reason = "このネジはいまの箱に入ります";
+    if (best.plateRemaining === 1) {
+      reason = "このネジはいまの箱に入ります（板が落下します）";
+    } else if (best.plateRemaining === 2) {
+      reason = "このネジはいまの箱に入ります（板がぶら下がります）";
+    }
     return {
       screwId: best.screw.id,
       destination: "box",
       boxIndex: best.boxIndex,
-      reason:
-        best.plateRemaining === 1
-          ? "このネジはいまの箱に入ります（板も外せます）"
-          : "このネジはいまの箱に入ります",
+      reason,
     };
   }
 
@@ -486,7 +577,7 @@ export function getHint(state) {
   return {
     screwId: best.screw.id,
     destination: "buffer",
-    reason: "いまの箱に入るネジがありません。残りが少ない板のネジを空き穴へ逃がします",
+    reason: "いまの箱に入るネジがありません。残りが少ない板のネジを空き穴行きにします",
   };
 }
 

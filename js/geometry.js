@@ -16,9 +16,18 @@ export const ALLOWED_PLATE_TYPES = Object.freeze(["roundedRect", "bar", "lShape"
 const ALLOWED_L_VARIANTS = Object.freeze(["TL", "TR", "BL", "BR"]);
 const DEG_TO_RAD = Math.PI / 180;
 const EPS = 1e-9;
+const DEFAULT_DENSITY = 0.001;
 
 function roundCoord(value) {
   return Math.round(value * 100) / 100;
+}
+
+function hasNonZeroPose(pose) {
+  return (
+    pose !== null &&
+    pose !== undefined &&
+    (pose.tx !== 0 || pose.ty !== 0 || pose.angle !== 0)
+  );
 }
 
 function getLShapeRects(plate) {
@@ -49,6 +58,282 @@ function getLShapeRects(plate) {
   }
 }
 
+export function getLShapeDisjointRects(plate) {
+  const { x, y, w, h, arm, variant } = plate;
+  const vertH = Math.max(0, h - arm);
+  switch (variant) {
+    case "TL":
+      return vertH > EPS
+        ? [
+            { x, y, w, h: arm },
+            { x, y: y + arm, w: arm, h: vertH },
+          ]
+        : [{ x, y, w, h: arm }];
+    case "TR":
+      return vertH > EPS
+        ? [
+            { x, y, w, h: arm },
+            { x: x + w - arm, y: y + arm, w: arm, h: vertH },
+          ]
+        : [{ x, y, w, h: arm }];
+    case "BL":
+      return vertH > EPS
+        ? [
+            { x, y: y + h - arm, w, h: arm },
+            { x, y, w: arm, h: vertH },
+          ]
+        : [{ x, y: y + h - arm, w, h: arm }];
+    case "BR":
+      return vertH > EPS
+        ? [
+            { x, y: y + h - arm, w, h: arm },
+            { x: x + w - arm, y, w: arm, h: vertH },
+          ]
+        : [{ x, y: y + h - arm, w, h: arm }];
+    default:
+      return [];
+  }
+}
+
+function rectToPolygon(rect) {
+  return [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h },
+  ];
+}
+
+export function getPlateLocalPolygons(plate) {
+  if (!plate) {
+    return [];
+  }
+
+  if (plate.type === "roundedRect") {
+    const { x, y, w, h } = plate;
+    const r = Math.max(0, Math.min(plate.r ?? 12, w / 2, h / 2));
+    if (r <= 1) {
+      return [rectToPolygon({ x, y, w, h })];
+    }
+    const pts = [];
+    const corners = [
+      { cx: x + w - r, cy: y + r, start: -Math.PI / 2 },
+      { cx: x + w - r, cy: y + h - r, start: 0 },
+      { cx: x + r, cy: y + h - r, start: Math.PI / 2 },
+      { cx: x + r, cy: y + r, start: Math.PI },
+    ];
+    for (let c = 0; c < corners.length; c += 1) {
+      const corner = corners[c];
+      for (let s = 0; s < 3; s += 1) {
+        const ang = corner.start + (s * Math.PI) / 4;
+        pts.push({
+          x: corner.cx + Math.cos(ang) * r,
+          y: corner.cy + Math.sin(ang) * r,
+        });
+      }
+    }
+    return [pts];
+  }
+
+  if (plate.type === "bar") {
+    const radius = plate.thickness / 2;
+    const halfCore = Math.max(0, (plate.length - plate.thickness) / 2);
+    const rad = plate.rotation * DEG_TO_RAD;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const pts = [];
+
+    for (let i = 0; i < 5; i += 1) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 4;
+      const lx = halfCore + Math.cos(ang) * radius;
+      const ly = Math.sin(ang) * radius;
+      pts.push({
+        x: plate.cx + lx * cos - ly * sin,
+        y: plate.cy + lx * sin + ly * cos,
+      });
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const ang = Math.PI / 2 + (i * Math.PI) / 4;
+      const lx = -halfCore + Math.cos(ang) * radius;
+      const ly = Math.sin(ang) * radius;
+      pts.push({
+        x: plate.cx + lx * cos - ly * sin,
+        y: plate.cy + lx * sin + ly * cos,
+      });
+    }
+    return [pts];
+  }
+
+  if (plate.type === "lShape") {
+    return getLShapeDisjointRects(plate).map(rectToPolygon);
+  }
+
+  return [];
+}
+
+export function computePolygonMassProps(poly, density = DEFAULT_DENSITY) {
+  const n = poly.length;
+  if (n < 3) {
+    return { area: 0, mass: 0, cx: 0, cy: 0, inertia: 0 };
+  }
+  let doubleArea = 0;
+  let cxAcc = 0;
+  let cyAcc = 0;
+  let inertiaAcc = 0;
+
+  for (let i = 0; i < n; i += 1) {
+    const a = poly[i];
+    const b = poly[(i + 1) % n];
+    const cross = a.x * b.y - b.x * a.y;
+    doubleArea += cross;
+    cxAcc += (a.x + b.x) * cross;
+    cyAcc += (a.y + b.y) * cross;
+    inertiaAcc +=
+      cross *
+      (a.x * a.x +
+        a.x * b.x +
+        b.x * b.x +
+        a.y * a.y +
+        a.y * b.y +
+        b.y * b.y);
+  }
+
+  if (Math.abs(doubleArea) <= EPS) {
+    return { area: 0, mass: 0, cx: poly[0].x, cy: poly[0].y, inertia: 0 };
+  }
+
+  const area = Math.abs(doubleArea) / 2;
+  const cx = cxAcc / (3 * doubleArea);
+  const cy = cyAcc / (3 * doubleArea);
+  const mass = area * density;
+  const inertiaOrigin = (Math.abs(inertiaAcc) / 12) * density;
+  const inertia = Math.max(1e-6, inertiaOrigin - mass * (cx * cx + cy * cy));
+  return { area, mass, cx, cy, inertia };
+}
+
+export function getPlateMassProperties(plate, density = DEFAULT_DENSITY) {
+  const localPolys = getPlateLocalPolygons(plate);
+  const parts = localPolys.map((poly) => computePolygonMassProps(poly, density));
+  let totalMass = 0;
+  let weightedX = 0;
+  let weightedY = 0;
+
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    totalMass += part.mass;
+    weightedX += part.cx * part.mass;
+    weightedY += part.cy * part.mass;
+  }
+
+  if (totalMass <= EPS) {
+    const fallback = getPlateCenter(plate);
+    return {
+      comX: fallback.x,
+      comY: fallback.y,
+      mass: 1,
+      inertia: 1000,
+      localPolys,
+    };
+  }
+
+  const comX = weightedX / totalMass;
+  const comY = weightedY / totalMass;
+  let totalInertia = 0;
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    const dx = part.cx - comX;
+    const dy = part.cy - comY;
+    totalInertia += part.inertia + part.mass * (dx * dx + dy * dy);
+  }
+
+  return {
+    comX,
+    comY,
+    mass: totalMass,
+    inertia: Math.max(1e-6, totalInertia),
+    localPolys,
+  };
+}
+
+export function getPlateCenterOfMass(plate) {
+  const props = getPlateMassProperties(plate, DEFAULT_DENSITY);
+  return { x: props.comX, y: props.comY };
+}
+
+export function getPlateWorldCenterOfMass(plate, pose = null) {
+  const com = getPlateCenterOfMass(plate);
+  if (!pose) {
+    return com;
+  }
+  return {
+    x: com.x + (pose.tx ?? 0),
+    y: com.y + (pose.ty ?? 0),
+  };
+}
+
+export function getPlateWorldPoint(plate, x, y, pose = null, com = null) {
+  if (!hasNonZeroPose(pose)) {
+    return { x, y };
+  }
+  const c = com ?? getPlateCenterOfMass(plate);
+  const a = pose.angle ?? 0;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const dx = x - c.x;
+  const dy = y - c.y;
+  return {
+    x: c.x + (pose.tx ?? 0) + dx * cos - dy * sin,
+    y: c.y + (pose.ty ?? 0) + dx * sin + dy * cos,
+  };
+}
+
+export function toPlateLocalPoint(plate, wx, wy, pose = null, com = null) {
+  if (!hasNonZeroPose(pose)) {
+    return { x: wx, y: wy };
+  }
+  const c = com ?? getPlateCenterOfMass(plate);
+  const a = pose.angle ?? 0;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const ux = wx - (c.x + (pose.tx ?? 0));
+  const uy = wy - (c.y + (pose.ty ?? 0));
+  return {
+    x: c.x + ux * cos + uy * sin,
+    y: c.y - ux * sin + uy * cos,
+  };
+}
+
+export function getPlateWorldPolygons(plate, pose = null, massProps = null) {
+  const props = massProps ?? getPlateMassProperties(plate, DEFAULT_DENSITY);
+  if (!hasNonZeroPose(pose)) {
+    return props.localPolys;
+  }
+  const a = pose.angle ?? 0;
+  const cos = Math.cos(a);
+  const sin = Math.sin(a);
+  const cx = props.comX;
+  const cy = props.comY;
+  const wx0 = cx + (pose.tx ?? 0);
+  const wy0 = cy + (pose.ty ?? 0);
+
+  return props.localPolys.map((poly) =>
+    poly.map((pt) => {
+      const dx = pt.x - cx;
+      const dy = pt.y - cy;
+      return {
+        x: wx0 + dx * cos - dy * sin,
+        y: wy0 + dx * sin + dy * cos,
+      };
+    }),
+  );
+}
+
+export function getScrewWorldPos(screw, plate = null, pose = null) {
+  void plate;
+  void pose;
+  return { x: screw.x, y: screw.y };
+}
+
 function isPointInRect(rect, px, py, inset) {
   const x0 = rect.x + inset;
   const y0 = rect.y + inset;
@@ -60,9 +345,17 @@ function isPointInRect(rect, px, py, inset) {
   return px >= x0 - EPS && px <= x1 + EPS && py >= y0 - EPS && py <= y1 + EPS;
 }
 
-export function isPointInPlate(plate, x, y, inset = 0) {
+export function isPointInPlate(plate, x, y, inset = 0, pose = null) {
   if (!plate) {
     return false;
+  }
+
+  let px = x;
+  let py = y;
+  if (hasNonZeroPose(pose)) {
+    const local = toPlateLocalPoint(plate, x, y, pose);
+    px = local.x;
+    py = local.y;
   }
 
   if (plate.type === "roundedRect") {
@@ -70,7 +363,7 @@ export function isPointInPlate(plate, x, y, inset = 0) {
     const y0 = plate.y + inset;
     const x1 = plate.x + plate.w - inset;
     const y1 = plate.y + plate.h - inset;
-    if (x1 < x0 || y1 < y0 || x < x0 - EPS || x > x1 + EPS || y < y0 - EPS || y > y1 + EPS) {
+    if (x1 < x0 || y1 < y0 || px < x0 - EPS || px > x1 + EPS || py < y0 - EPS || py > y1 + EPS) {
       return false;
     }
     const iw = x1 - x0;
@@ -83,8 +376,8 @@ export function isPointInPlate(plate, x, y, inset = 0) {
     const innerX1 = x1 - r;
     const innerY0 = y0 + r;
     const innerY1 = y1 - r;
-    const dx = x < innerX0 ? innerX0 - x : x > innerX1 ? x - innerX1 : 0;
-    const dy = y < innerY0 ? innerY0 - y : y > innerY1 ? y - innerY1 : 0;
+    const dx = px < innerX0 ? innerX0 - px : px > innerX1 ? px - innerX1 : 0;
+    const dy = py < innerY0 ? innerY0 - py : py > innerY1 ? py - innerY1 : 0;
     return dx * dx + dy * dy <= r * r + EPS;
   }
 
@@ -97,8 +390,8 @@ export function isPointInPlate(plate, x, y, inset = 0) {
     const rad = -plate.rotation * DEG_TO_RAD;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);
-    const dx0 = x - plate.cx;
-    const dy0 = y - plate.cy;
+    const dx0 = px - plate.cx;
+    const dy0 = py - plate.cy;
     const lx = dx0 * cos - dy0 * sin;
     const ly = dx0 * sin + dy0 * cos;
     const halfCore = Math.max(0, (plate.length - plate.thickness) / 2);
@@ -109,7 +402,7 @@ export function isPointInPlate(plate, x, y, inset = 0) {
 
   if (plate.type === "lShape") {
     const rects = getLShapeRects(plate);
-    return rects.some((rect) => isPointInRect(rect, x, y, inset));
+    return rects.some((rect) => isPointInRect(rect, px, py, inset));
   }
 
   return false;
@@ -192,7 +485,7 @@ export function getPlateVisibleRatio(plate, platesAbove, samples = 10) {
   return visibleCount / insideCount;
 }
 
-export function getCoveringPlates(screw, activePlates) {
+export function getCoveringPlates(screw, activePlates, platePoses = null) {
   let ownerZ = null;
   if (typeof screw.plateZ === "number") {
     ownerZ = screw.plateZ;
@@ -210,14 +503,18 @@ export function getCoveringPlates(screw, activePlates) {
   const covering = [];
   for (let i = 0; i < activePlates.length; i += 1) {
     const plate = activePlates[i];
-    if (plate.z > ownerZ && isPointInPlate(plate, screw.x, screw.y, 0)) {
+    const pose = platePoses ? platePoses[plate.id] ?? null : null;
+    if (pose && pose.state === "fallen") {
+      continue;
+    }
+    if (plate.z > ownerZ && isPointInPlate(plate, screw.x, screw.y, 0, pose)) {
       covering.push(plate);
     }
   }
   return covering;
 }
 
-export function isScrewCovered(screw, activePlates) {
+export function isScrewCovered(screw, activePlates, platePoses = null) {
   let ownerZ = null;
   if (typeof screw.plateZ === "number") {
     ownerZ = screw.plateZ;
@@ -234,7 +531,11 @@ export function isScrewCovered(screw, activePlates) {
   }
   for (let i = 0; i < activePlates.length; i += 1) {
     const plate = activePlates[i];
-    if (plate.z > ownerZ && isPointInPlate(plate, screw.x, screw.y, 0)) {
+    const pose = platePoses ? platePoses[plate.id] ?? null : null;
+    if (pose && pose.state === "fallen") {
+      continue;
+    }
+    if (plate.z > ownerZ && isPointInPlate(plate, screw.x, screw.y, 0, pose)) {
       return true;
     }
   }

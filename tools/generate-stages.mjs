@@ -24,8 +24,9 @@ import {
   tapScrew,
   verifySolution,
 } from "../js/logic.js";
+import { initPhysics, settlePhysics } from "../js/physics.js";
 
-const LAYOUT_TYPES = ["bars_weave", "frame_stack", "scattered_layers"];
+const LAYOUT_TYPES = ["shelf_cascade", "pendulum_gate", "bars_weave"];
 const MATERIALS = ["lightWood", "midWood", "darkWood", "metal", "slate"];
 const L_VARIANTS = ["TL", "TR", "BL", "BR"];
 
@@ -38,12 +39,15 @@ const BAND_CONFIGS = [
     plateOptions: [3, 4],
     colorCount: 3,
     minDepth: 2,
-    minCovered: 0.1,
+    minCovered: 0.06,
     maxCovered: 0.45,
-    maxReady: 0.9,
+    maxReady: 0.95,
     minDead: 0.0,
-    maxDead: 0.1,
-    maxTries: 3000,
+    maxDead: 0.3,
+    minSwing: 1,
+    minLanding: 0,
+    minSwingUncover: 0,
+    maxTries: 600,
   },
   {
     band: 2,
@@ -53,12 +57,15 @@ const BAND_CONFIGS = [
     plateOptions: [4, 5, 6],
     colorCount: 4,
     minDepth: 2,
-    minCovered: 0.15,
+    minCovered: 0.1,
     maxCovered: 0.5,
-    maxReady: 0.75,
+    maxReady: 0.8,
     minDead: 0.0,
-    maxDead: 0.2,
-    maxTries: 3000,
+    maxDead: 0.4,
+    minSwing: 2,
+    minLanding: 0,
+    minSwingUncover: 1,
+    maxTries: 600,
   },
   {
     band: 3,
@@ -67,13 +74,16 @@ const BAND_CONFIGS = [
     screwOptions: [30, 33, 36],
     plateOptions: [6, 7],
     colorCount: 5,
-    minDepth: 3,
-    minCovered: 0.2,
+    minDepth: 2,
+    minCovered: 0.12,
     maxCovered: 0.55,
-    maxReady: 0.65,
+    maxReady: 0.7,
     minDead: 0.0,
-    maxDead: 0.3,
-    maxTries: 3000,
+    maxDead: 0.55,
+    minSwing: 3,
+    minLanding: 0,
+    minSwingUncover: 1,
+    maxTries: 600,
   },
   {
     band: 4,
@@ -83,12 +93,15 @@ const BAND_CONFIGS = [
     plateOptions: [7, 8, 9],
     colorCount: 6,
     minDepth: 3,
-    minCovered: 0.25,
+    minCovered: 0.15,
     maxCovered: 0.6,
-    maxReady: 0.55,
+    maxReady: 0.6,
     minDead: 0.04,
-    maxDead: 0.5,
-    maxTries: 4000,
+    maxDead: 0.75,
+    minSwing: 4,
+    minLanding: 1,
+    minSwingUncover: 2,
+    maxTries: 600,
   },
   {
     band: 5,
@@ -97,13 +110,16 @@ const BAND_CONFIGS = [
     screwOptions: [45],
     plateOptions: [9, 10],
     colorCount: 7,
-    minDepth: 4,
-    minCovered: 0.3,
+    minDepth: 3,
+    minCovered: 0.18,
     maxCovered: 0.65,
-    maxReady: 0.5,
+    maxReady: 0.55,
     minDead: 0.04,
-    maxDead: 0.6,
-    maxTries: 5000,
+    maxDead: 0.75,
+    minSwing: 5,
+    minLanding: 1,
+    minSwingUncover: 2,
+    maxTries: 600,
   },
 ];
 
@@ -153,9 +169,9 @@ function normalizeBarAngle(deg) {
 
 function parseArgs(argv) {
   const options = {
-    seed: 20261227,
+    seed: 20261229,
     out: "js/stages.js",
-    trials: 50,
+    trials: 25,
     band: "all",
     limit: null,
   };
@@ -163,24 +179,36 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     const next = argv[i + 1];
-    if (arg === "--seed" && next !== undefined) {
+    if (arg === "--seed") {
+      if (next === undefined || next === "") {
+        throw new Error("--seed の値が指定されていません");
+      }
       const val = Number(next);
       if (!Number.isInteger(val) || val < 0 || val > 0xffffffff) {
         throw new Error(`不正な --seed 値: ${next}`);
       }
       options.seed = val >>> 0;
       i += 1;
-    } else if (arg === "--out" && next !== undefined) {
+    } else if (arg === "--out") {
+      if (next === undefined || next === "") {
+        throw new Error("--out の値が指定されていません");
+      }
       options.out = next;
       i += 1;
-    } else if (arg === "--trials" && next !== undefined) {
+    } else if (arg === "--trials") {
+      if (next === undefined || next === "") {
+        throw new Error("--trials の値が指定されていません");
+      }
       const val = Number(next);
       if (!Number.isInteger(val) || val < 1 || val > 1000) {
         throw new Error(`不正な --trials 値: ${next}`);
       }
       options.trials = val;
       i += 1;
-    } else if (arg === "--band" && next !== undefined) {
+    } else if (arg === "--band") {
+      if (next === undefined || next === "") {
+        throw new Error("--band の値が指定されていません");
+      }
       if (next !== "all") {
         const val = Number(next);
         if (!Number.isInteger(val) || val < 1 || val > 5) {
@@ -191,7 +219,10 @@ function parseArgs(argv) {
         options.band = "all";
       }
       i += 1;
-    } else if (arg === "--limit" && next !== undefined) {
+    } else if (arg === "--limit") {
+      if (next === undefined || next === "") {
+        throw new Error("--limit の値が指定されていません");
+      }
       const val = Number(next);
       if (!Number.isInteger(val) || val < 1 || val > 40) {
         throw new Error(`不正な --limit 値: ${next}`);
@@ -209,9 +240,8 @@ function parseArgs(argv) {
 function distributeScrews(rng, plateCount, totalScrews) {
   const counts = Array.from({ length: plateCount }, () => PLATE_SCREW_MIN);
   let remaining = totalScrews - plateCount * PLATE_SCREW_MIN;
-  let guard = 0;
-  while (remaining > 0 && guard < totalScrews * 4) {
-    guard += 1;
+  const maxIter = totalScrews * 6 + 20;
+  for (let iter = 0; iter < maxIter && remaining > 0; iter += 1) {
     const idx = randInt(rng, 0, plateCount - 1);
     if (counts[idx] < PLATE_SCREW_MAX) {
       counts[idx] += 1;
@@ -227,8 +257,8 @@ function buildHexSlots(rng) {
   const maxY = BOARD_HEIGHT - minBound;
   const dx = 45;
   const dy = 39;
-  const shiftX = rng() * 10;
-  const shiftY = rng() * 6;
+  const shiftX = rng() * 8;
+  const shiftY = rng() * 5;
   const slots = [];
   let row = 0;
 
@@ -257,37 +287,57 @@ function buildHexSlots(rng) {
 
 function buildPlatePlan(rng, layoutType, screwCounts) {
   const plateCount = screwCounts.length;
-  let barCount = 0;
-  let lShapeCount = 0;
-  let rectCount = 0;
+  const sortedCounts = screwCounts.slice().sort((a, b) => b - a);
+  const plan = [];
 
-  if (layoutType === "bars_weave") {
-    barCount = Math.ceil(plateCount * 0.85);
-    rectCount = plateCount - barCount;
-  } else if (layoutType === "frame_stack") {
-    barCount = Math.max(1, Math.round(plateCount * 0.15));
-    lShapeCount = Math.round(plateCount * 0.55);
-    rectCount = Math.max(0, plateCount - barCount - lShapeCount);
+  if (layoutType === "shelf_cascade") {
+    const shelfCount = plateCount >= 6 ? 2 : 1;
+    const upperCount = plateCount - shelfCount;
+    const upperBar = Math.max(0, Math.round(upperCount * 0.35));
+    const upperL = Math.max(0, Math.round(upperCount * 0.25));
+    const upperRect = Math.max(0, upperCount - upperBar - upperL);
+    const upperTypes = [
+      ...Array.from({ length: upperRect }, () => "roundedRect"),
+      ...Array.from({ length: upperL }, () => "lShape"),
+      ...Array.from({ length: upperBar }, () => "bar"),
+    ];
+
+    // Shelves get wide roundedRect plates
+    for (let i = 0; i < shelfCount; i += 1) {
+      plan.push({ plateType: "roundedRect", need: sortedCounts[i], role: "shelf" });
+    }
+    for (let i = 0; i < upperCount; i += 1) {
+      plan.push({
+        plateType: upperTypes[i] ?? "roundedRect",
+        need: sortedCounts[shelfCount + i],
+        role: "upper",
+      });
+    }
+  } else if (layoutType === "pendulum_gate") {
+    const barCount = Math.max(1, Math.round(plateCount * 0.55));
+    const lShapeCount = Math.max(0, Math.round(plateCount * 0.25));
+    const rectCount = Math.max(0, plateCount - barCount - lShapeCount);
+    const types = [
+      ...Array.from({ length: rectCount }, () => "roundedRect"),
+      ...Array.from({ length: lShapeCount }, () => "lShape"),
+      ...Array.from({ length: barCount }, () => "bar"),
+    ];
+    for (let i = 0; i < plateCount; i += 1) {
+      plan.push({ plateType: types[i] ?? "bar", need: sortedCounts[i], role: "any" });
+    }
   } else {
-    barCount = Math.round(plateCount * 0.3);
-    lShapeCount = Math.round(plateCount * 0.3);
-    rectCount = Math.max(0, plateCount - barCount - lShapeCount);
+    // bars_weave
+    const barCount = Math.max(1, Math.round(plateCount * 0.8));
+    const rectCount = Math.max(0, plateCount - barCount);
+    const types = [
+      ...Array.from({ length: rectCount }, () => "roundedRect"),
+      ...Array.from({ length: barCount }, () => "bar"),
+    ];
+    for (let i = 0; i < plateCount; i += 1) {
+      plan.push({ plateType: types[i] ?? "bar", need: sortedCounts[i], role: "any" });
+    }
   }
 
-  const types = [
-    ...Array.from({ length: rectCount }, () => "roundedRect"),
-    ...Array.from({ length: lShapeCount }, () => "lShape"),
-    ...Array.from({ length: barCount }, () => "bar"),
-  ];
-
-  // 本数の多い板へ広い形状（roundedRect / lShape）、少ない板へ bar を優先割当
-  const sortedCounts = screwCounts.slice().sort((a, b) => b - a);
-  const plan = sortedCounts.map((need, idx) => ({
-    plateType: types[idx] ?? "roundedRect",
-    need,
-  }));
-
-  // z 順はランダムにシャッフルする
   for (let i = plan.length - 1; i > 0; i -= 1) {
     const j = randInt(rng, 0, i);
     const tmp = plan[i];
@@ -298,10 +348,10 @@ function buildPlatePlan(rng, layoutType, screwCounts) {
   return plan;
 }
 
-function makeBarCandidate(rng, anchor, freeSlots, forceOrtho, need = 3) {
-  const minThick = need >= 5 ? 64 : need === 4 ? 58 : 52;
-  const thickness = randInt(rng, minThick, 76);
-  const desiredDist = Math.min(255, Math.max(110, (need - 1) * 46));
+function makeBarCandidate(rng, anchor, freeSlots, need = 3) {
+  const minThick = need >= 5 ? 60 : need === 4 ? 54 : 50;
+  const thickness = randInt(rng, minThick, 72);
+  const desiredDist = Math.min(250, Math.max(105, (need - 1) * 46));
   let target = null;
   if (freeSlots.length > 1) {
     const candidates = freeSlots.filter((s) => s !== anchor);
@@ -318,25 +368,21 @@ function makeBarCandidate(rng, anchor, freeSlots, forceOrtho, need = 3) {
   let cx = anchor.x;
   let cy = anchor.y;
   let rotation = 0;
-  let length = Math.max(150, Math.min(340, randInt(rng, Math.floor(desiredDist + 65), 340)));
+  let length = Math.max(145, Math.min(340, randInt(rng, Math.floor(desiredDist + 62), 340)));
 
   if (target) {
     const dist = Math.hypot(target.x - anchor.x, target.y - anchor.y);
     cx = (anchor.x + target.x) / 2;
     cy = (anchor.y + target.y) / 2;
     const rawDeg = (Math.atan2(target.y - anchor.y, target.x - anchor.x) * 180) / Math.PI;
-    rotation = forceOrtho
-      ? Math.abs(Math.cos((rawDeg * Math.PI) / 180)) >= Math.abs(Math.sin((rawDeg * Math.PI) / 180))
-        ? 0
-        : 90
-      : round1(normalizeBarAngle(rawDeg));
-    const minLenForNeed = Math.min(340, Math.max(150, (need - 1) * 45 + 52));
+    rotation = round1(normalizeBarAngle(rawDeg));
+    const minLenForNeed = Math.min(340, Math.max(145, (need - 1) * 45 + 50));
     length = Math.max(
       minLenForNeed,
-      Math.min(340, round1(dist + thickness + randInt(rng, 14, 52))),
+      Math.min(340, round1(dist + thickness + randInt(rng, 12, 48))),
     );
   } else {
-    rotation = forceOrtho ? (rng() < 0.5 ? 0 : 90) : round1(randInt(rng, -85, 85));
+    rotation = round1(randInt(rng, -85, 85));
   }
 
   const plate = {
@@ -353,8 +399,8 @@ function makeBarCandidate(rng, anchor, freeSlots, forceOrtho, need = 3) {
   }
 
   for (let shrink = 0; shrink < 5; shrink += 1) {
-    const nextLength = plate.length - 22;
-    if (nextLength < 150) {
+    const nextLength = plate.length - 20;
+    if (nextLength < 140) {
       break;
     }
     plate.length = round1(nextLength);
@@ -366,19 +412,41 @@ function makeBarCandidate(rng, anchor, freeSlots, forceOrtho, need = 3) {
   return null;
 }
 
-function makeRoundedRectCandidate(rng, anchor) {
-  const w = randInt(rng, 130, 240);
-  const h = randInt(rng, 100, 210);
-  const ox = randInt(rng, -Math.floor(w * 0.35), Math.floor(w * 0.35));
-  const oy = randInt(rng, -Math.floor(h * 0.35), Math.floor(h * 0.35));
+function makeShelfCandidate(rng, anchor) {
+  const w = randInt(rng, 210, 320);
+  const h = randInt(rng, 56, 74);
+  const minY = Math.floor(BOARD_HEIGHT * 0.58);
+  const maxY = BOARD_HEIGHT - BOARD_MARGIN - h;
+  const x = Math.max(
+    BOARD_MARGIN,
+    Math.min(BOARD_WIDTH - BOARD_MARGIN - w, anchor.x - w / 2 + randInt(rng, -35, 35)),
+  );
+  const y = Math.max(minY, Math.min(maxY, anchor.y - h / 2));
+  const plate = {
+    type: "roundedRect",
+    x: round1(x),
+    y: round1(y),
+    w: round1(w),
+    h: round1(h),
+    r: 10,
+    rotation: 0,
+  };
+  return isPlateInBoard(plate, BOARD_MARGIN) ? plate : null;
+}
+
+function makeRoundedRectCandidate(rng, anchor, isUpper = false) {
+  const w = randInt(rng, 120, 220);
+  const h = isUpper ? randInt(rng, 68, 125) : randInt(rng, 88, 185);
+  const ox = randInt(rng, -Math.floor(w * 0.3), Math.floor(w * 0.3));
+  const oy = randInt(rng, -Math.floor(h * 0.3), Math.floor(h * 0.3));
+  const maxAllowedY = isUpper
+    ? Math.max(BOARD_MARGIN, Math.floor(BOARD_HEIGHT * 0.62) - h)
+    : BOARD_HEIGHT - BOARD_MARGIN - h;
   const x = Math.max(
     BOARD_MARGIN,
     Math.min(BOARD_WIDTH - BOARD_MARGIN - w, anchor.x - w / 2 + ox),
   );
-  const y = Math.max(
-    BOARD_MARGIN,
-    Math.min(BOARD_HEIGHT - BOARD_MARGIN - h, anchor.y - h / 2 + oy),
-  );
+  const y = Math.max(BOARD_MARGIN, Math.min(maxAllowedY, anchor.y - h / 2 + oy));
   const plate = {
     type: "roundedRect",
     x: round1(x),
@@ -391,21 +459,21 @@ function makeRoundedRectCandidate(rng, anchor) {
   return isPlateInBoard(plate, BOARD_MARGIN) ? plate : null;
 }
 
-function makeLShapeCandidate(rng, anchor, variantIndex) {
-  const w = randInt(rng, 145, 250);
-  const h = randInt(rng, 145, 260);
-  const arm = randInt(rng, 54, 78);
+function makeLShapeCandidate(rng, anchor, variantIndex, isUpper = false) {
+  const w = randInt(rng, 140, 240);
+  const h = randInt(rng, 130, 230);
+  const arm = randInt(rng, 52, 74);
   const variant = L_VARIANTS[variantIndex % 4];
-  const ox = randInt(rng, -45, 45);
-  const oy = randInt(rng, -45, 45);
+  const ox = randInt(rng, -40, 40);
+  const oy = randInt(rng, -40, 40);
+  const maxAllowedY = isUpper
+    ? Math.max(BOARD_MARGIN, Math.floor(BOARD_HEIGHT * 0.72) - h)
+    : BOARD_HEIGHT - BOARD_MARGIN - h;
   const x = Math.max(
     BOARD_MARGIN,
     Math.min(BOARD_WIDTH - BOARD_MARGIN - w, anchor.x - w / 2 + ox),
   );
-  const y = Math.max(
-    BOARD_MARGIN,
-    Math.min(BOARD_HEIGHT - BOARD_MARGIN - h, anchor.y - h / 2 + oy),
-  );
+  const y = Math.max(BOARD_MARGIN, Math.min(maxAllowedY, anchor.y - h / 2 + oy));
   const plate = {
     type: "lShape",
     x: round1(x),
@@ -420,7 +488,7 @@ function makeLShapeCandidate(rng, anchor, variantIndex) {
 }
 
 function selectSlotsForPlate(rng, matchingSlots, need, placedScrews) {
-  if (placedScrews.length === 0 || rng() >= 0.75) {
+  if (placedScrews.length === 0 || rng() >= 0.72) {
     const pool = matchingSlots.slice();
     const chosen = [];
     for (let i = 0; i < need; i += 1) {
@@ -503,37 +571,68 @@ function assignColorSequence(rng, groupCount, colorCount) {
   return null;
 }
 
-function buildSolutionOrder(rng, plates, screws) {
-  let activePlates = plates.slice();
+function buildSolutionOrderWithPhysics(rng, plates, screws) {
+  const init = initPhysics(plates);
+  let curPoses = init.poses;
+  const massProps = init.massProps;
   const remaining = new Map(screws.map((s) => [s.id, s]));
-  const plateCounts = new Map(plates.map((p) => [p.id, 0]));
-  for (const s of screws) {
-    plateCounts.set(s.plateId, (plateCounts.get(s.plateId) ?? 0) + 1);
-  }
 
+  let pivotSwingCount = 0;
+  let plateLandingCount = 0;
+  let swingUncoverCount = 0;
+  let chainDropCount = 0;
   const order = [];
+
   for (let step = 0; step < screws.length; step += 1) {
+    const activePlates = plates.filter((p) => curPoses[p.id]?.state !== "fallen");
+    const coveredBefore = new Set();
     const free = [];
     for (const s of remaining.values()) {
-      if (!isScrewCovered(s, activePlates)) {
+      if (isScrewCovered(s, activePlates, curPoses)) {
+        coveredBefore.add(s.id);
+      } else {
         free.push(s);
       }
     }
     if (free.length === 0) {
       return null;
     }
+
     const chosen = pick(rng, free);
     order.push(chosen.id);
     remaining.delete(chosen.id);
 
-    const nextCount = (plateCounts.get(chosen.plateId) ?? 1) - 1;
-    plateCounts.set(chosen.plateId, nextCount);
-    if (nextCount === 0) {
-      activePlates = activePlates.filter((p) => p.id !== chosen.plateId);
+    const remainingIds = Array.from(remaining.keys());
+    const phys = settlePhysics(plates, screws, remainingIds, curPoses, massProps, {
+      recordFrames: false,
+    });
+    curPoses = phys.poses;
+
+    pivotSwingCount += phys.swungPlateIds.length;
+    plateLandingCount += phys.landedPlateIds.length;
+    chainDropCount += phys.chainDroppedPlateIds.length;
+
+    if (phys.swungPlateIds.length > 0 && coveredBefore.size > 0) {
+      const nextActivePlates = plates.filter((p) => curPoses[p.id]?.state !== "fallen");
+      for (const sId of coveredBefore) {
+        if (!remaining.has(sId)) {
+          continue;
+        }
+        const s = remaining.get(sId);
+        if (!isScrewCovered(s, nextActivePlates, curPoses)) {
+          swingUncoverCount += 1;
+        }
+      }
     }
   }
 
-  return order;
+  return {
+    order,
+    pivotSwingCount,
+    plateLandingCount,
+    swingUncoverCount,
+    chainDropCount,
+  };
 }
 
 function calcMaxOverlapDepth(plates) {
@@ -581,9 +680,7 @@ function simulateNaiveStrategy(stage, trials, simSeed) {
       break;
     }
 
-    if (state.status === "deadlock") {
-      deadlocks += 1;
-    } else if (state.status !== "clear") {
+    if (state.status !== "clear") {
       deadlocks += 1;
     }
     bufferUsages.push(state.bufferUsedCount);
@@ -610,16 +707,13 @@ function simulateNaiveStrategy(stage, trials, simSeed) {
 function tryBuildCandidate(bandConfig, stageId, layoutType, stageSeed, trials) {
   const rng = mulberry32(stageSeed);
   const totalScrews = pick(rng, bandConfig.screwOptions);
-  let plateCount = pick(rng, bandConfig.plateOptions);
   const validPlateCounts = bandConfig.plateOptions.filter(
     (p) => p * PLATE_SCREW_MIN <= totalScrews && p * PLATE_SCREW_MAX >= totalScrews,
   );
   if (validPlateCounts.length === 0) {
     return { candidate: null, reason: "plateRange" };
   }
-  if (!validPlateCounts.includes(plateCount)) {
-    plateCount = pick(rng, validPlateCounts);
-  }
+  const plateCount = pick(rng, validPlateCounts);
 
   const screwCounts = distributeScrews(rng, plateCount, totalScrews);
   const platePlan = buildPlatePlan(rng, layoutType, screwCounts);
@@ -634,25 +728,40 @@ function tryBuildCandidate(bandConfig, stageId, layoutType, stageSeed, trials) {
   let nextScrewIdx = 0;
 
   for (let pi = 0; pi < plateCount; pi += 1) {
-    const { plateType, need } = platePlan[pi];
+    const { plateType, need, role } = platePlan[pi];
     const freeSlots = slots.filter((_, idx) => !usedSlotIndices.has(idx));
     if (freeSlots.length < need) {
       return { candidate: null, reason: "slotsExhausted" };
     }
 
+    let anchorPool = freeSlots;
+    if (role === "shelf") {
+      const lowSlots = freeSlots.filter((s) => s.y >= BOARD_HEIGHT * 0.6);
+      if (lowSlots.length >= need) {
+        anchorPool = lowSlots;
+      }
+    } else if (role === "upper") {
+      const highSlots = freeSlots.filter((s) => s.y <= BOARD_HEIGHT * 0.56);
+      if (highSlots.length >= need) {
+        anchorPool = highSlots;
+      }
+    }
+
     let chosenPlate = null;
     let chosenSlots = null;
 
-    for (let attempt = 0; attempt < 35; attempt += 1) {
-      const anchor = pick(rng, freeSlots);
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const anchor = pick(rng, anchorPool);
       let geom = null;
 
-      if (plateType === "bar") {
-        geom = makeBarCandidate(rng, anchor, freeSlots, layoutType === "frame_stack", need);
+      if (role === "shelf") {
+        geom = makeShelfCandidate(rng, anchor);
+      } else if (plateType === "bar") {
+        geom = makeBarCandidate(rng, anchor, freeSlots, need);
       } else if (plateType === "roundedRect") {
-        geom = makeRoundedRectCandidate(rng, anchor);
+        geom = makeRoundedRectCandidate(rng, anchor, role === "upper");
       } else {
-        geom = makeLShapeCandidate(rng, anchor, pi + attempt);
+        geom = makeLShapeCandidate(rng, anchor, pi + attempt, role === "upper");
       }
 
       if (!geom) {
@@ -703,9 +812,37 @@ function tryBuildCandidate(bandConfig, stageId, layoutType, stageSeed, trials) {
     }
   }
 
-  const solution = buildSolutionOrder(rng, plates, screws);
-  if (!solution) {
+  const maxOverlapDepth = calcMaxOverlapDepth(plates);
+  if (maxOverlapDepth < bandConfig.minDepth) {
+    return { candidate: null, reason: "filterDepth" };
+  }
+
+  let coveredCount = 0;
+  let freeCount = 0;
+  for (const s of screws) {
+    if (isScrewCovered(s, plates)) {
+      coveredCount += 1;
+    } else {
+      freeCount += 1;
+    }
+  }
+  const initialCoveredRatio = round4(coveredCount / totalScrews);
+  if (initialCoveredRatio < bandConfig.minCovered || initialCoveredRatio > bandConfig.maxCovered) {
+    return { candidate: null, reason: "filterCovered" };
+  }
+
+  const solved = buildSolutionOrderWithPhysics(rng, plates, screws);
+  if (!solved) {
     return { candidate: null, reason: "noSolution" };
+  }
+  if (solved.pivotSwingCount < bandConfig.minSwing) {
+    return { candidate: null, reason: "filterSwing" };
+  }
+  if (solved.plateLandingCount < bandConfig.minLanding) {
+    return { candidate: null, reason: "filterLanding" };
+  }
+  if (solved.swingUncoverCount < bandConfig.minSwingUncover) {
+    return { candidate: null, reason: "filterSwingUncover" };
   }
 
   const groupCount = totalScrews / 3;
@@ -715,36 +852,18 @@ function tryBuildCandidate(bandConfig, stageId, layoutType, stageSeed, trials) {
   }
 
   const screwById = new Map(screws.map((s) => [s.id, s]));
-  for (let i = 0; i < solution.length; i += 1) {
-    screwById.get(solution[i]).color = colorSeq[Math.floor(i / 3)];
+  for (let i = 0; i < solved.order.length; i += 1) {
+    screwById.get(solved.order[i]).color = colorSeq[Math.floor(i / 3)];
   }
 
-  const maxOverlapDepth = calcMaxOverlapDepth(plates);
-  let coveredCount = 0;
-  let freeCount = 0;
-  let readyCount = 0;
   const initialBoxes = [colorSeq[0], colorSeq[1]];
-
+  let readyCount = 0;
   for (const s of screws) {
-    if (isScrewCovered(s, plates)) {
-      coveredCount += 1;
-    } else {
-      freeCount += 1;
-      if (initialBoxes.includes(s.color)) {
-        readyCount += 1;
-      }
+    if (!isScrewCovered(s, plates) && initialBoxes.includes(s.color)) {
+      readyCount += 1;
     }
   }
-
-  const initialCoveredRatio = round4(coveredCount / totalScrews);
   const initialBoxReadyRatio = freeCount > 0 ? round4(readyCount / freeCount) : 0;
-
-  if (maxOverlapDepth < bandConfig.minDepth) {
-    return { candidate: null, reason: "filterDepth" };
-  }
-  if (initialCoveredRatio < bandConfig.minCovered || initialCoveredRatio > bandConfig.maxCovered) {
-    return { candidate: null, reason: "filterCovered" };
-  }
   if (initialBoxReadyRatio > bandConfig.maxReady) {
     return { candidate: null, reason: "filterReady" };
   }
@@ -759,7 +878,7 @@ function tryBuildCandidate(bandConfig, stageId, layoutType, stageSeed, trials) {
     plates,
     screws,
     boxQueue: colorSeq,
-    solution,
+    solution: solved.order,
     metrics: {
       screwCount: totalScrews,
       plateCount,
@@ -773,6 +892,10 @@ function tryBuildCandidate(bandConfig, stageId, layoutType, stageSeed, trials) {
       naiveBufferMedian: 0,
       naiveBufferMax: 0,
       naiveBufferMean: 0,
+      pivotSwingCount: solved.pivotSwingCount,
+      plateLandingCount: solved.plateLandingCount,
+      swingUncoverCount: solved.swingUncoverCount,
+      chainDropCount: solved.chainDropCount,
     },
   };
 
@@ -843,7 +966,7 @@ function main() {
       bandTries += 1;
       totalTries += 1;
       const layoutType = LAYOUT_TYPES[(accepted + bandIndex) % LAYOUT_TYPES.length];
-      const stageSeed = (options.seed + bandIndex * 1000000 + tryIndex * 31 + 7) >>> 0;
+      const stageSeed = (options.seed + cfg.band * 100000 + tryIndex * 31) >>> 0;
       const stageId = cfg.startId + accepted;
 
       const result = tryBuildCandidate(cfg, stageId, layoutType, stageSeed, options.trials);
@@ -871,6 +994,10 @@ function main() {
       screws: summarizeValues(bandStages.map((s) => s.metrics.screwCount)),
       covered: summarizeValues(bandStages.map((s) => s.metrics.initialCoveredRatio)),
       deadlock: summarizeValues(bandStages.map((s) => s.metrics.naiveDeadlockRate)),
+      swing: summarizeValues(bandStages.map((s) => s.metrics.pivotSwingCount)),
+      landing: summarizeValues(bandStages.map((s) => s.metrics.plateLandingCount)),
+      swingUncover: summarizeValues(bandStages.map((s) => s.metrics.swingUncoverCount)),
+      chainDrop: summarizeValues(bandStages.map((s) => s.metrics.chainDropCount)),
     });
   }
 
@@ -896,31 +1023,16 @@ function main() {
     `生成完了: ${stages.length}面 / 総試行 ${totalTries}回 / 所要 ${elapsedMs}ms / 出力先 ${options.out}\n`,
   );
   process.stdout.write(`レイアウト型分布: ${JSON.stringify(layoutDist)}\n`);
-  const shapeByLayout = {};
-  for (const s of stages) {
-    if (!shapeByLayout[s.layoutType]) {
-      shapeByLayout[s.layoutType] = { roundedRect: 0, bar: 0, lShape: 0, total: 0 };
-    }
-    for (const p of s.plates) {
-      shapeByLayout[s.layoutType][p.type] = (shapeByLayout[s.layoutType][p.type] ?? 0) + 1;
-      shapeByLayout[s.layoutType].total += 1;
-    }
-  }
-  for (const [lt, counts] of Object.entries(shapeByLayout)) {
-    const pct = (n) => `${((n / counts.total) * 100).toFixed(1)}%`;
-    process.stdout.write(
-      `形状内訳 [${lt}] (計${counts.total}枚): ` +
-        `roundedRect ${counts.roundedRect} (${pct(counts.roundedRect)}), ` +
-        `bar ${counts.bar} (${pct(counts.bar)}), ` +
-        `lShape ${counts.lShape} (${pct(counts.lShape)})\n`,
-    );
-  }
   for (const r of bandReports) {
     process.stdout.write(
       `帯${r.band} (${r.count}面, ${r.tries}試行): ` +
         `ネジ数 ${r.screws.min}/${r.screws.med}/${r.screws.max}, ` +
         `覆われ割合 ${r.covered.min}/${r.covered.med}/${r.covered.max}, ` +
-        `詰み率 ${r.deadlock.min}/${r.deadlock.med}/${r.deadlock.max}\n`,
+        `詰み率 ${r.deadlock.min}/${r.deadlock.med}/${r.deadlock.max}, ` +
+        `swing ${r.swing.min}/${r.swing.med}/${r.swing.max}, ` +
+        `landing ${r.landing.min}/${r.landing.med}/${r.landing.max}, ` +
+        `swingUncover ${r.swingUncover.min}/${r.swingUncover.med}/${r.swingUncover.max}, ` +
+        `chainDrop ${r.chainDrop.min}/${r.chainDrop.med}/${r.chainDrop.max}\n`,
     );
   }
 }

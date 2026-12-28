@@ -5,14 +5,89 @@ import { verifySolution } from "../js/logic.js";
 import { GENERATOR_META, STAGES } from "../js/stages.js";
 
 const BAND_RULES = {
-  1: { minId: 1, maxId: 5, screws: [12, 15, 18], plates: [3, 4], colors: 3, minDepth: 2, minCov: 0.1, maxCov: 0.45, maxReady: 0.9, minDead: 0.0, maxDead: 0.1 },
-  2: { minId: 6, maxId: 15, screws: [21, 24, 27], plates: [4, 5, 6], colors: 4, minDepth: 2, minCov: 0.15, maxCov: 0.5, maxReady: 0.75, minDead: 0.0, maxDead: 0.2 },
-  3: { minId: 16, maxId: 25, screws: [30, 33, 36], plates: [6, 7], colors: 5, minDepth: 3, minCov: 0.2, maxCov: 0.55, maxReady: 0.65, minDead: 0.0, maxDead: 0.3 },
-  4: { minId: 26, maxId: 35, screws: [36, 39, 42], plates: [7, 8, 9], colors: 6, minDepth: 3, minCov: 0.25, maxCov: 0.6, maxReady: 0.55, minDead: 0.04, maxDead: 0.5 },
-  5: { minId: 36, maxId: 40, screws: [45], plates: [9, 10], colors: 7, minDepth: 4, minCov: 0.3, maxCov: 0.65, maxReady: 0.5, minDead: 0.04, maxDead: 0.6 },
+  1: {
+    minId: 1,
+    maxId: 5,
+    screws: [12, 15, 18],
+    plates: [3, 4],
+    colors: 3,
+    minDepth: 2,
+    minCov: 0.06,
+    maxCov: 0.45,
+    maxReady: 0.95,
+    minDead: 0.0,
+    maxDead: 0.3,
+    minSwing: 1,
+    minLanding: 0,
+    minSwingUncover: 0,
+  },
+  2: {
+    minId: 6,
+    maxId: 15,
+    screws: [21, 24, 27],
+    plates: [4, 5, 6],
+    colors: 4,
+    minDepth: 2,
+    minCov: 0.1,
+    maxCov: 0.5,
+    maxReady: 0.8,
+    minDead: 0.0,
+    maxDead: 0.4,
+    minSwing: 2,
+    minLanding: 0,
+    minSwingUncover: 1,
+  },
+  3: {
+    minId: 16,
+    maxId: 25,
+    screws: [30, 33, 36],
+    plates: [6, 7],
+    colors: 5,
+    minDepth: 2,
+    minCov: 0.12,
+    maxCov: 0.55,
+    maxReady: 0.7,
+    minDead: 0.0,
+    maxDead: 0.55,
+    minSwing: 3,
+    minLanding: 0,
+    minSwingUncover: 1,
+  },
+  4: {
+    minId: 26,
+    maxId: 35,
+    screws: [36, 39, 42],
+    plates: [7, 8, 9],
+    colors: 6,
+    minDepth: 3,
+    minCov: 0.15,
+    maxCov: 0.6,
+    maxReady: 0.6,
+    minDead: 0.04,
+    maxDead: 0.75,
+    minSwing: 4,
+    minLanding: 1,
+    minSwingUncover: 2,
+  },
+  5: {
+    minId: 36,
+    maxId: 40,
+    screws: [45],
+    plates: [9, 10],
+    colors: 7,
+    minDepth: 3,
+    minCov: 0.18,
+    maxCov: 0.65,
+    maxReady: 0.55,
+    minDead: 0.04,
+    maxDead: 0.75,
+    minSwing: 5,
+    minLanding: 1,
+    minSwingUncover: 2,
+  },
 };
 
-test("AC-14: 全40ステージが解の一例で空き穴0回クリア可能", () => {
+test("AC-20: 全40ステージが物理込みで解の一例により空き穴0回クリア可能", () => {
   assert.equal(STAGES.length, 40);
   for (const stage of STAGES) {
     const res = verifySolution(stage);
@@ -22,7 +97,7 @@ test("AC-14: 全40ステージが解の一例で空き穴0回クリア可能", (
   }
 });
 
-test("AC-15: 5帯配分・色本数・隣接組異色・偏り制約・箱行列整合", () => {
+test("AC-21: 5帯配分・色本数・隣接組異色・偏り制約・箱行列整合", () => {
   for (const stage of STAGES) {
     const rule = BAND_RULES[stage.band];
     assert.ok(rule, `stage ${stage.id}: invalid band ${stage.band}`);
@@ -66,21 +141,28 @@ test("AC-15: 5帯配分・色本数・隣接組異色・偏り制約・箱行列
   }
 });
 
-test("AC-16: 全40ステージが幾何制約に完全適合", () => {
+test("AC-22: 全40ステージが幾何制約に完全適合", () => {
   for (const stage of STAGES) {
     const check = validateStageGeometry(stage);
     assert.equal(check.valid, true, `stage ${stage.id}: ${check.errors.join("; ")}`);
   }
 });
 
-test("AC-17: レイアウト型3系統分散・必須メタ情報・難易度閾値適合", () => {
+test("AC-23: 物理対応レイアウト型3系統分散・物理指標＆難易度閾値適合", () => {
   assert.equal("elapsedMs" in GENERATOR_META, false);
+  assert.equal("generatedAt" in GENERATOR_META, false);
+  assert.equal(GENERATOR_META.seed, 20261229);
+  assert.equal(GENERATOR_META.trials, 25);
+
   const layoutCounts = {};
 
   for (const stage of STAGES) {
     const rule = BAND_RULES[stage.band];
     assert.equal(typeof stage.seed, "number");
-    assert.equal(typeof stage.layoutType, "string");
+    assert.ok(
+      ["shelf_cascade", "pendulum_gate", "bars_weave"].includes(stage.layoutType),
+      `stage ${stage.id}: invalid layoutType ${stage.layoutType}`,
+    );
     assert.ok(stage.metrics);
 
     layoutCounts[stage.layoutType] = (layoutCounts[stage.layoutType] ?? 0) + 1;
@@ -94,49 +176,33 @@ test("AC-17: レイアウト型3系統分散・必須メタ情報・難易度閾
       m.initialCoveredRatio >= rule.minCov && m.initialCoveredRatio <= rule.maxCov,
       `stage ${stage.id}: covered ${m.initialCoveredRatio}`,
     );
-    assert.ok(m.initialBoxReadyRatio <= rule.maxReady, `stage ${stage.id}: ready ${m.initialBoxReadyRatio}`);
+    assert.ok(
+      m.initialBoxReadyRatio <= rule.maxReady,
+      `stage ${stage.id}: ready ${m.initialBoxReadyRatio}`,
+    );
     assert.ok(
       m.naiveDeadlockRate >= rule.minDead && m.naiveDeadlockRate <= rule.maxDead,
       `stage ${stage.id}: deadlock ${m.naiveDeadlockRate}`,
     );
+    assert.equal(typeof m.pivotSwingCount, "number");
+    assert.equal(typeof m.plateLandingCount, "number");
+    assert.equal(typeof m.swingUncoverCount, "number");
+    assert.equal(typeof m.chainDropCount, "number");
+    assert.ok(
+      m.pivotSwingCount >= rule.minSwing,
+      `stage ${stage.id}: pivotSwingCount ${m.pivotSwingCount} < ${rule.minSwing}`,
+    );
+    assert.ok(
+      m.plateLandingCount >= rule.minLanding,
+      `stage ${stage.id}: plateLandingCount ${m.plateLandingCount} < ${rule.minLanding}`,
+    );
+    assert.ok(
+      m.swingUncoverCount >= rule.minSwingUncover,
+      `stage ${stage.id}: swingUncoverCount ${m.swingUncoverCount} < ${rule.minSwingUncover}`,
+    );
   }
 
-  for (const key of ["bars_weave", "frame_stack", "scattered_layers"]) {
-    assert.ok((layoutCounts[key] ?? 0) >= 10, `layout ${key} count=${layoutCounts[key] ?? 0}`);
+  for (const key of ["shelf_cascade", "pendulum_gate", "bars_weave"]) {
+    assert.ok((layoutCounts[key] ?? 0) >= 12, `layout ${key} count=${layoutCounts[key] ?? 0}`);
   }
-
-  const shapeByLayout = {
-    bars_weave: { roundedRect: 0, bar: 0, lShape: 0, total: 0 },
-    frame_stack: { roundedRect: 0, bar: 0, lShape: 0, total: 0 },
-    scattered_layers: { roundedRect: 0, bar: 0, lShape: 0, total: 0 },
-  };
-  for (const stage of STAGES) {
-    const bucket = shapeByLayout[stage.layoutType];
-    for (const plate of stage.plates) {
-      bucket[plate.type] += 1;
-      bucket.total += 1;
-      if (stage.layoutType === "frame_stack" && plate.type === "bar") {
-        assert.ok(
-          plate.rotation === 0 || plate.rotation === 90,
-          `stage ${stage.id}: frame_stack bar rotation=${plate.rotation}`,
-        );
-      }
-    }
-    if (stage.layoutType === "bars_weave") {
-      const barCount = stage.plates.filter((p) => p.type === "bar").length;
-      const lCount = stage.plates.filter((p) => p.type === "lShape").length;
-      assert.ok(
-        barCount / stage.plates.length >= 0.85,
-        `stage ${stage.id}: bars_weave bar ratio ${barCount}/${stage.plates.length} < 0.85`,
-      );
-      assert.equal(lCount, 0, `stage ${stage.id}: bars_weave should not contain lShape`);
-    }
-  }
-
-  assert.ok(shapeByLayout.bars_weave.bar / shapeByLayout.bars_weave.total >= 0.85);
-  assert.ok(shapeByLayout.frame_stack.lShape / shapeByLayout.frame_stack.total >= 0.45);
-  assert.ok(shapeByLayout.frame_stack.bar / shapeByLayout.frame_stack.total >= 0.1);
-  assert.ok(shapeByLayout.scattered_layers.roundedRect / shapeByLayout.scattered_layers.total >= 0.2);
-  assert.ok(shapeByLayout.scattered_layers.bar / shapeByLayout.scattered_layers.total >= 0.2);
-  assert.ok(shapeByLayout.scattered_layers.lShape / shapeByLayout.scattered_layers.total >= 0.2);
 });

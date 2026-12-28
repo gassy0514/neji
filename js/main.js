@@ -3,11 +3,12 @@ import {
   BOX_CAPACITY,
   SCREW_HIT_RADIUS,
   SCREW_VISUAL_RADIUS,
-  getPlateCenter,
+  getPlateCenterOfMass,
   isScrewCovered,
   plateToSvgPath,
 } from "./geometry.js";
 import {
+  calcStars,
   createInitialState,
   getHint,
   restart,
@@ -19,15 +20,16 @@ import { STAGES } from "./stages.js";
 const SVG_NS = "http://www.w3.org/2000/svg";
 const STORAGE_KEY = "neji_kobo_save_v1";
 const MAX_STAGE_ID = STAGES.length;
+const RAD_TO_DEG = 180 / Math.PI;
 
 const COLOR_PALETTE = [
-  { id: 0, key: "red", label: "朱赤", fill: "#D1362A", fg: "#FFFFFF", rim: "#7A1B14" },
-  { id: 1, key: "blue", label: "藍青", fill: "#0066B3", fg: "#FFFFFF", rim: "#003B6B" },
-  { id: 2, key: "amber", label: "山吹", fill: "#E5A100", fg: "#1B282E", rim: "#6E4A00" },
+  { id: 0, key: "red", label: "朱赤", fill: "#D62B2B", fg: "#FFFFFF", rim: "#731212" },
+  { id: 1, key: "blue", label: "藍青", fill: "#0066CC", fg: "#FFFFFF", rim: "#003875" },
+  { id: 2, key: "amber", label: "山吹", fill: "#F5B400", fg: "#162033", rim: "#6E4A00" },
   { id: 3, key: "teal", label: "青磁", fill: "#007A5E", fg: "#FFFFFF", rim: "#004636" },
-  { id: 4, key: "violet", label: "菫", fill: "#7B3F9E", fg: "#FFFFFF", rim: "#492161" },
-  { id: 5, key: "pink", label: "紅梅", fill: "#C23678", fg: "#FFFFFF", rim: "#731A44" },
-  { id: 6, key: "slate", label: "鉄灰", fill: "#374957", fg: "#FFFFFF", rim: "#1B282E" },
+  { id: 4, key: "violet", label: "菫", fill: "#7B3FA3", fg: "#FFFFFF", rim: "#451F61" },
+  { id: 5, key: "pink", label: "紅梅", fill: "#C42B75", fg: "#FFFFFF", rim: "#6E1340" },
+  { id: 6, key: "slate", label: "鉄灰", fill: "#34495E", fg: "#FFFFFF", rim: "#162033" },
 ];
 
 const MATERIAL_PATTERN = {
@@ -39,6 +41,13 @@ const MATERIAL_PATTERN = {
 };
 
 const DARK_MATERIALS = new Set(["darkWood", "slate"]);
+
+const PHYSICS_BADGE_META = {
+  SWING: { className: "state-badge badge-swing", label: "ぶら下がり" },
+  DROP: { className: "state-badge badge-drop", label: "落下" },
+  REST: { className: "state-badge badge-rest", label: "乗っかり" },
+  FALL: { className: "state-badge badge-fall", label: "盤面外消失" },
+};
 
 function createSvgElement(tag, attrs = {}) {
   const el = document.createElementNS(SVG_NS, tag);
@@ -157,7 +166,7 @@ function playTone(ctx, { type, startFreq, endFreq, duration, volume, delay = 0, 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = type;
-  osc.frequency.setValueAtTime(startFreq, now);
+  osc.frequency.setValueAtTime(Math.max(20, startFreq), now);
   if (endFreq !== startFreq) {
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
   }
@@ -180,7 +189,7 @@ function playTone(ctx, { type, startFreq, endFreq, duration, volume, delay = 0, 
   osc.stop(now + duration + 0.02);
 }
 
-function playSound(kind) {
+function playSound(kind, comboCount = 1) {
   if (saveData.muted) {
     return;
   }
@@ -193,7 +202,9 @@ function playSound(kind) {
       playTone(ctx, { type: "triangle", startFreq: 260, endFreq: 620, duration: 0.11, volume: 0.12 });
       playTone(ctx, { type: "sine", startFreq: 1200, endFreq: 900, duration: 0.03, volume: 0.04 });
     } else if (kind === "box") {
-      playTone(ctx, { type: "sine", startFreq: 523, endFreq: 784, duration: 0.1, volume: 0.16 });
+      const shift = Math.min(7, Math.max(0, comboCount - 1));
+      const mul = Math.pow(2, shift / 12);
+      playTone(ctx, { type: "sine", startFreq: 523 * mul, endFreq: 784 * mul, duration: 0.1, volume: 0.15 });
     } else if (kind === "boxComplete") {
       const notes = [523, 659, 784];
       notes.forEach((freq, idx) => {
@@ -206,22 +217,20 @@ function playSound(kind) {
           delay: idx * 0.07,
         });
       });
+    } else if (kind === "plateSwing") {
+      playTone(ctx, { type: "triangle", startFreq: 180, endFreq: 240, duration: 0.07, volume: 0.1 });
+      playTone(ctx, { type: "triangle", startFreq: 240, endFreq: 160, duration: 0.07, volume: 0.09, delay: 0.07 });
+    } else if (kind === "plateRest") {
+      playTone(ctx, { type: "sine", startFreq: 140, endFreq: 62, duration: 0.12, volume: 0.16 });
+      playTone(ctx, { type: "square", startFreq: 110, endFreq: 58, duration: 0.09, volume: 0.06, lowpass: 300 });
     } else if (kind === "plateFall") {
       playTone(ctx, {
         type: "sawtooth",
         startFreq: 220,
         endFreq: 65,
-        duration: 0.32,
-        volume: 0.14,
+        duration: 0.28,
+        volume: 0.13,
         lowpass: 400,
-      });
-      playTone(ctx, {
-        type: "sine",
-        startFreq: 95,
-        endFreq: 55,
-        duration: 0.12,
-        volume: 0.12,
-        delay: 0.18,
       });
     } else if (kind === "blocked") {
       playTone(ctx, {
@@ -394,20 +403,49 @@ function formatStageNum(id) {
   return String(id).padStart(2, "0");
 }
 
+function cloneDisplayPoses(poses) {
+  const copy = {};
+  for (const [id, pose] of Object.entries(poses)) {
+    copy[id] = {
+      tx: pose.tx,
+      ty: pose.ty,
+      angle: pose.angle,
+      state: pose.state,
+      supportPlateIds: Array.isArray(pose.supportPlateIds) ? pose.supportPlateIds.slice() : [],
+    };
+  }
+  return copy;
+}
+
 function cloneDisplayState(source) {
   return {
     stageId: source.stageId,
     plates: source.plates,
-    activePlateIds: source.activePlateIds.slice(),
     screws: source.screws,
+    massProps: source.massProps,
+    platePoses: cloneDisplayPoses(source.platePoses),
+    activePlateIds: source.activePlateIds.slice(),
     remainingScrewIds: source.remainingScrewIds.slice(),
     boxes: source.boxes.map((box) => (box ? { ...box } : null)),
     queue: source.queue.slice(),
     buffer: source.buffer.map((slot) => (slot ? { ...slot } : null)),
     moves: source.moves,
     bufferUsedCount: source.bufferUsedCount,
+    comboCount: source.comboCount,
+    lastPhysicsTag: source.lastPhysicsTag,
     status: source.status,
   };
+}
+
+function formatPlateTransform(plate, pose, massPropsMap) {
+  if (!pose || (pose.tx === 0 && pose.ty === 0 && pose.angle === 0)) {
+    return "";
+  }
+  const props = massPropsMap?.[plate.id];
+  const comX = props ? props.comX : getPlateCenterOfMass(plate).x;
+  const comY = props ? props.comY : getPlateCenterOfMass(plate).y;
+  const deg = pose.angle * RAD_TO_DEG;
+  return `translate(${(comX + pose.tx).toFixed(2)} ${(comY + pose.ty).toFixed(2)}) rotate(${deg.toFixed(2)}) translate(${(-comX).toFixed(2)} ${(-comY).toFixed(2)})`;
 }
 
 const dom = {
@@ -417,6 +455,11 @@ const dom = {
   hudRemaining: document.getElementById("hud-remaining"),
   hudMoves: document.getElementById("hud-moves"),
   hudBest: document.getElementById("hud-best"),
+  progressFill: document.getElementById("progress-fill"),
+  progressText: document.getElementById("progress-text"),
+  starForecastIcons: document.getElementById("star-forecast-icons"),
+  badgeCombo: document.getElementById("badge-combo"),
+  badgePhysics: document.getElementById("badge-physics"),
   btnOpenSelect: document.getElementById("btn-open-select"),
   btnBackPlay: document.getElementById("btn-back-play"),
   btnSymbols: document.getElementById("btn-symbols"),
@@ -427,6 +470,7 @@ const dom = {
   queuePreview: document.getElementById("queue-preview"),
   boardSvg: document.getElementById("board-svg"),
   layerPlates: document.getElementById("layer-plates"),
+  layerHinges: document.getElementById("layer-hinges"),
   layerGhosts: document.getElementById("layer-ghosts"),
   layerHint: document.getElementById("layer-hint"),
   layerFx: document.getElementById("layer-fx"),
@@ -472,6 +516,8 @@ function setToast(message, kind = "info", durationMs = 2600) {
     dom.toastMessage.classList.add("is-error");
   } else if (kind === "hint") {
     dom.toastMessage.classList.add("is-hint");
+  } else if (message) {
+    dom.toastMessage.classList.add("is-info");
   }
   if (message && durationMs > 0) {
     toastTimer = window.setTimeout(() => {
@@ -489,8 +535,48 @@ function updateToggleButtons() {
   dom.iconVolumeOff.hidden = !saveData.muted;
 }
 
+function renderTelemetry() {
+  const total = viewState.screws.length;
+  const remainingTotal =
+    viewState.remainingScrewIds.length + viewState.buffer.filter((slot) => slot !== null).length;
+  const collected = Math.max(0, total - remainingTotal);
+  const pct = total > 0 ? Math.min(100, Math.round((collected / total) * 100)) : 0;
+
+  dom.progressFill.style.width = `${pct}%`;
+  dom.progressText.textContent = `${collected}/${total}`;
+  const track = dom.progressFill.parentElement;
+  if (track) {
+    track.classList.toggle("is-high-fill", pct >= 55);
+  }
+
+  const stars = calcStars(viewState.bufferUsedCount);
+  dom.starForecastIcons.textContent = "";
+  for (let i = 1; i <= 3; i += 1) {
+    dom.starForecastIcons.appendChild(createStarIcon(i <= stars, 13));
+  }
+  dom.starForecastIcons.setAttribute("aria-label", `現在の予報 星${stars}個`);
+
+  if (viewState.comboCount >= 2) {
+    dom.badgeCombo.hidden = false;
+    dom.badgeCombo.textContent = `×${viewState.comboCount}`;
+    dom.badgeCombo.setAttribute("aria-label", `コンボ ${viewState.comboCount}連続`);
+  } else {
+    dom.badgeCombo.hidden = true;
+  }
+
+  const physMeta = PHYSICS_BADGE_META[viewState.lastPhysicsTag];
+  if (physMeta) {
+    dom.badgePhysics.hidden = false;
+    dom.badgePhysics.className = physMeta.className;
+    dom.badgePhysics.textContent = viewState.lastPhysicsTag;
+    dom.badgePhysics.setAttribute("aria-label", `物理状態 ${physMeta.label}`);
+  } else {
+    dom.badgePhysics.hidden = true;
+  }
+}
+
 function renderHud() {
-  dom.hudStage.textContent = formatStageNum(currentStage.id);
+  dom.hudStage.textContent = `S${formatStageNum(currentStage.id)}`;
   const remainingTotal =
     viewState.remainingScrewIds.length + viewState.buffer.filter((slot) => slot !== null).length;
   dom.hudRemaining.textContent = String(remainingTotal);
@@ -498,7 +584,7 @@ function renderHud() {
 
   const record = saveData.records[String(currentStage.id)];
   if (record) {
-    dom.hudBest.textContent = `${record.bestMoves} / ★${record.bestStars}`;
+    dom.hudBest.textContent = `${record.bestMoves}/★${record.bestStars}`;
   } else {
     dom.hudBest.textContent = "-";
   }
@@ -506,6 +592,7 @@ function renderHud() {
   dom.btnUndo.disabled = isAnimating || gameState.history.length === 0;
   dom.btnHint.disabled = isAnimating || gameState.status !== "playing";
   dom.btnRestart.disabled = isAnimating;
+  renderTelemetry();
 }
 
 function renderBoxes() {
@@ -570,7 +657,7 @@ function renderBoxes() {
       chip.style.setProperty("--box-rim", color.rim);
       chip.setAttribute("aria-label", `次の箱 ${color.label}`);
       if (saveData.showSymbols) {
-        chip.appendChild(createInlineSymbolSvg(upcoming[i], color.fg, 14));
+        chip.appendChild(createInlineSymbolSvg(upcoming[i], color.fg, 13));
       }
     }
     dom.queuePreview.appendChild(chip);
@@ -601,6 +688,73 @@ function renderBuffer() {
   }
 }
 
+function createScrewVisual(colorIndex, covered = false) {
+  const color = getColorInfo(colorIndex);
+  const gradId = `url(#grad-screw-${color.id})`;
+  const visual = createSvgElement("g", { class: "screw-visual" });
+
+  visual.appendChild(
+    createSvgElement("circle", {
+      class: "screw-ring",
+      cx: 0,
+      cy: 0,
+      r: SCREW_VISUAL_RADIUS,
+      fill: gradId,
+      stroke: color.rim,
+      "stroke-width": 2.4,
+    }),
+  );
+
+  // Specular dome gloss
+  if (!covered) {
+    visual.appendChild(
+      createSvgElement("ellipse", {
+        cx: -3.8,
+        cy: -5.2,
+        rx: 4.8,
+        ry: 2.5,
+        fill: "#FFFFFF",
+        opacity: 0.42,
+        transform: "rotate(-22 -3.8 -5.2)",
+        "pointer-events": "none",
+      }),
+    );
+  }
+
+  if (saveData.showSymbols) {
+    visual.appendChild(createSymbolSvgContent(colorIndex, color.fg, 15));
+  } else {
+    visual.appendChild(
+      createSvgElement("line", {
+        x1: -5.5,
+        y1: -1.5,
+        x2: 5.5,
+        y2: -1.5,
+        stroke: color.fg,
+        "stroke-width": 2.2,
+        "stroke-linecap": "round",
+        opacity: 0.9,
+        "pointer-events": "none",
+      }),
+    );
+    visual.appendChild(
+      createSvgElement("line", {
+        x1: -3.8,
+        y1: 3.2,
+        x2: 3.8,
+        y2: 3.2,
+        stroke: color.fg,
+        "stroke-width": 1.6,
+        "stroke-linecap": "round",
+        opacity: 0.65,
+        "pointer-events": "none",
+      }),
+    );
+  }
+
+  return visual;
+}
+
 function createScrewNode(screw, covered) {
   const color = getColorInfo(screw.color);
   const g = createSvgElement("g", {
@@ -614,50 +768,7 @@ function createScrewNode(screw, covered) {
       : `${color.label}のネジ（外せます）`,
   });
 
-  const visual = createSvgElement("g", { class: "screw-visual" });
-
-  visual.appendChild(
-    createSvgElement("circle", {
-      class: "screw-ring",
-      cx: 0,
-      cy: 0,
-      r: SCREW_VISUAL_RADIUS,
-      fill: color.fill,
-      stroke: color.rim,
-      "stroke-width": 2.4,
-    }),
-  );
-
-  if (saveData.showSymbols) {
-    visual.appendChild(createSymbolSvgContent(screw.color, color.fg, 15));
-  } else {
-    visual.appendChild(
-      createSvgElement("line", {
-        x1: -5.5,
-        y1: -1.5,
-        x2: 5.5,
-        y2: -1.5,
-        stroke: color.fg,
-        "stroke-width": 2.2,
-        "stroke-linecap": "round",
-        opacity: 0.9,
-      }),
-    );
-    visual.appendChild(
-      createSvgElement("line", {
-        x1: -4,
-        y1: 3,
-        x2: 4,
-        y2: 3,
-        stroke: color.fg,
-        "stroke-width": 1.6,
-        "stroke-linecap": "round",
-        opacity: 0.65,
-      }),
-    );
-  }
-
-  g.appendChild(visual);
+  g.appendChild(createScrewVisual(screw.color, covered));
   g.appendChild(
     createSvgElement("circle", {
       class: "screw-hit",
@@ -680,56 +791,140 @@ function createScrewNode(screw, covered) {
   return g;
 }
 
-function renderBoard() {
+function createEmptyHoleNode(screw, isDarkPlate) {
+  const g = createSvgElement("g", {
+    class: "screw-hole",
+    transform: `translate(${screw.x} ${screw.y})`,
+    "pointer-events": "none",
+  });
+  g.appendChild(
+    createSvgElement("circle", {
+      cx: 0,
+      cy: 0,
+      r: 7.5,
+      fill: "#162033",
+      stroke: isDarkPlate ? "#FFE29E" : "#354B6B",
+      "stroke-width": 1.8,
+    }),
+  );
+  g.appendChild(
+    createSvgElement("circle", {
+      cx: 0,
+      cy: 0,
+      r: 4,
+      fill: "#0B1526",
+    }),
+  );
+  return g;
+}
+
+function createHingeRingNode(screw) {
+  const g = createSvgElement("g", {
+    class: "hinge-ring",
+    transform: `translate(${screw.x} ${screw.y})`,
+    "pointer-events": "none",
+  });
+  g.appendChild(
+    createSvgElement("circle", {
+      cx: 0,
+      cy: 0,
+      r: SCREW_VISUAL_RADIUS + 4.5,
+      fill: "none",
+      stroke: "#FFD24C",
+      "stroke-width": 2.4,
+    }),
+  );
+  g.appendChild(
+    createSvgElement("circle", {
+      cx: 0,
+      cy: 0,
+      r: SCREW_VISUAL_RADIUS + 7.2,
+      fill: "none",
+      stroke: "#7A4A00",
+      "stroke-width": 1.2,
+    }),
+  );
+  const dotDist = SCREW_VISUAL_RADIUS + 4.5;
+  for (let i = 0; i < 4; i += 1) {
+    const ang = (i * Math.PI) / 2 + Math.PI / 4;
+    g.appendChild(
+      createSvgElement("circle", {
+        cx: (Math.cos(ang) * dotDist).toFixed(2),
+        cy: (Math.sin(ang) * dotDist).toFixed(2),
+        r: 1.5,
+        fill: "#FFF8E7",
+        stroke: "#7A4A00",
+        "stroke-width": 0.6,
+      }),
+    );
+  }
+  return g;
+}
+
+function renderBoard(activePlates, remainingSet) {
   dom.layerPlates.textContent = "";
+  dom.layerHinges.textContent = "";
   dom.layerGhosts.textContent = "";
   dom.layerHint.textContent = "";
-
-  const activeSet = new Set(viewState.activePlateIds);
-  const remainingSet = new Set(viewState.remainingScrewIds);
-  const activePlates = viewState.plates
-    .filter((plate) => activeSet.has(plate.id))
-    .sort((a, b) => a.z - b.z);
 
   const maxZ = activePlates.length > 0 ? activePlates[activePlates.length - 1].z : 0;
   const coveredScrews = [];
 
   for (const plate of activePlates) {
-    const plateGroup = createSvgElement("g", {
+    const pose = viewState.platePoses[plate.id];
+    const transformStr = formatPlateTransform(plate, pose, viewState.massProps);
+    const attrs = {
       class: "plate-group",
       "data-plate-id": plate.id,
       filter: plate.z >= maxZ / 2 ? "url(#plate-shadow-high)" : "url(#plate-shadow-low)",
-    });
+    };
+    if (transformStr) {
+      attrs.transform = transformStr;
+    }
+    const plateGroup = createSvgElement("g", attrs);
 
     const d = plateToSvgPath(plate);
     plateGroup.appendChild(
       createSvgElement("path", {
         class: "plate-path",
         d,
-        fill: MATERIAL_PATTERN[plate.material] ?? "#9E7044",
+        fill: MATERIAL_PATTERN[plate.material] ?? "#B27E4C",
       }),
     );
-    if (DARK_MATERIALS.has(plate.material)) {
-      plateGroup.appendChild(
-        createSvgElement("path", {
-          class: "plate-path-highlight",
-          d,
-        }),
-      );
-    }
-
-    const plateScrews = viewState.screws.filter(
-      (screw) => screw.plateId === plate.id && remainingSet.has(screw.id),
+    plateGroup.appendChild(
+      createSvgElement("path", {
+        class: "plate-bevel",
+        d,
+      }),
     );
-    for (const screw of plateScrews) {
-      if (isScrewCovered(screw, activePlates)) {
-        coveredScrews.push(screw);
+
+    const isDark = DARK_MATERIALS.has(plate.material);
+    const allPlateScrews = viewState.screws.filter((screw) => screw.plateId === plate.id);
+    const plateRemainingScrews = [];
+
+    for (const screw of allPlateScrews) {
+      if (remainingSet.has(screw.id)) {
+        plateRemainingScrews.push(screw);
       } else {
-        plateGroup.appendChild(createScrewNode(screw, false));
+        plateGroup.appendChild(createEmptyHoleNode(screw, isDark));
       }
     }
 
     dom.layerPlates.appendChild(plateGroup);
+
+    const screwLayer = createSvgElement("g", { class: "plate-screws", "data-plate-id": plate.id });
+    for (const screw of plateRemainingScrews) {
+      if (isScrewCovered(screw, activePlates, viewState.platePoses)) {
+        coveredScrews.push(screw);
+      } else {
+        screwLayer.appendChild(createScrewNode(screw, false));
+      }
+    }
+    dom.layerPlates.appendChild(screwLayer);
+
+    if (pose?.state === "hanging" && plateRemainingScrews.length === 1) {
+      dom.layerHinges.appendChild(createHingeRingNode(plateRemainingScrews[0]));
+    }
   }
 
   for (const screw of coveredScrews) {
@@ -744,7 +939,7 @@ function renderBoard() {
           class: "hint-ring",
           cx: targetScrew.x,
           cy: targetScrew.y,
-          r: SCREW_VISUAL_RADIUS + 6,
+          r: SCREW_VISUAL_RADIUS + 6.5,
         }),
       );
     }
@@ -756,7 +951,12 @@ function renderAll() {
   renderHud();
   renderBoxes();
   renderBuffer();
-  renderBoard();
+  const activeSet = new Set(viewState.activePlateIds);
+  const remainingSet = new Set(viewState.remainingScrewIds);
+  const activePlates = viewState.plates
+    .filter((plate) => activeSet.has(plate.id) && viewState.platePoses[plate.id]?.state !== "fallen")
+    .sort((a, b) => a.z - b.z);
+  renderBoard(activePlates, remainingSet);
 }
 
 function shakeScrew(screwId) {
@@ -772,7 +972,7 @@ function shakeScrew(screwId) {
   node.classList.add("screw-shake");
   window.setTimeout(() => {
     node.classList.remove("screw-shake");
-  }, 320);
+  }, 300);
 }
 
 function getSvgPointForElement(el) {
@@ -789,43 +989,81 @@ function getSvgPointForElement(el) {
   return { x, y };
 }
 
+function spawnParticles(x, y, fillColor, count = 10) {
+  if (isReducedMotion()) {
+    return;
+  }
+  const group = createSvgElement("g", { "pointer-events": "none" });
+  const particles = [];
+  for (let i = 0; i < count; i += 1) {
+    const ang = (i * Math.PI * 2) / count + (i % 2 === 0 ? 0.15 : -0.15);
+    const speed = 26 + (i % 3) * 14;
+    const dot = createSvgElement("circle", {
+      cx: x.toFixed(1),
+      cy: y.toFixed(1),
+      r: i % 2 === 0 ? 3.8 : 2.6,
+      fill: i % 3 === 0 ? "#FFD24C" : fillColor,
+      stroke: "#102B5E",
+      "stroke-width": 0.9,
+    });
+    group.appendChild(dot);
+    particles.push({ dot, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed });
+  }
+  dom.layerFx.appendChild(group);
+
+  const durationMs = 460;
+  const startTime = performance.now();
+  const finish = () => {
+    group.remove();
+  };
+  const tick = (now) => {
+    const p = Math.min(1, (now - startTime) / durationMs);
+    const ease = 1 - Math.pow(1 - p, 2);
+    for (let i = 0; i < particles.length; i += 1) {
+      const pt = particles[i];
+      pt.dot.setAttribute("cx", (x + pt.vx * ease).toFixed(1));
+      pt.dot.setAttribute("cy", (y + pt.vy * ease + 18 * p * p).toFixed(1));
+      pt.dot.setAttribute("opacity", (1 - p).toFixed(2));
+    }
+    if (p < 1) {
+      window.requestAnimationFrame(tick);
+    } else {
+      finish();
+    }
+  };
+  window.requestAnimationFrame(tick);
+  window.setTimeout(finish, durationMs + 60);
+}
+
+function spawnPopup(x, y, text, fillColor = "#FFD24C") {
+  if (isReducedMotion()) {
+    return;
+  }
+  const el = createSvgElement("text", {
+    class: "fx-popup-text",
+    x: Math.max(48, Math.min(312, x)).toFixed(1),
+    y: Math.max(28, Math.min(420, y)).toFixed(1),
+    fill: fillColor,
+  });
+  el.textContent = text;
+  dom.layerFx.appendChild(el);
+  window.setTimeout(() => {
+    el.remove();
+  }, 540);
+}
+
 function animateFlyingScrew(colorIndex, startPt, endPt, durationMs) {
   if (durationMs <= 25) {
     return waitMs(durationMs);
   }
-  const color = getColorInfo(colorIndex);
   const fx = createSvgElement("g", {
     transform: `translate(${startPt.x} ${startPt.y})`,
     "pointer-events": "none",
   });
-  fx.appendChild(
-    createSvgElement("circle", {
-      cx: 0,
-      cy: 0,
-      r: SCREW_VISUAL_RADIUS,
-      fill: color.fill,
-      stroke: color.rim,
-      "stroke-width": 2.4,
-    }),
-  );
-  if (saveData.showSymbols) {
-    fx.appendChild(createSymbolSvgContent(colorIndex, color.fg, 15));
-  } else {
-    fx.appendChild(
-      createSvgElement("line", {
-        x1: -5.5,
-        y1: 0,
-        x2: 5.5,
-        y2: 0,
-        stroke: color.fg,
-        "stroke-width": 2.2,
-        "stroke-linecap": "round",
-      }),
-    );
-  }
+  fx.appendChild(createScrewVisual(colorIndex, false));
   dom.layerFx.appendChild(fx);
 
-  const liftRatio = 0.35;
+  const liftRatio = 0.34;
   const startTime = performance.now();
 
   return new Promise((resolve) => {
@@ -874,26 +1112,42 @@ function animateFlyingScrew(colorIndex, startPt, endPt, durationMs) {
     };
 
     window.requestAnimationFrame(tick);
-    window.setTimeout(finish, durationMs + 40);
+    window.setTimeout(finish, durationMs + 50);
   });
 }
 
-function animatePlateFall(plateId, durationMs) {
-  if (durationMs <= 25) {
-    return waitMs(durationMs);
+function animatePhysicsFrames(frames, durationMs) {
+  if (!Array.isArray(frames) || frames.length <= 1) {
+    return waitMs(0);
   }
-  const plateGroup = dom.layerPlates.querySelector(`.plate-group[data-plate-id="${plateId}"]`);
-  const plate = currentStage.plates.find((p) => p.id === plateId);
-  if (!plateGroup || !plate) {
-    return waitMs(durationMs);
-  }
-  const center = getPlateCenter(plate);
-  const numMatch = String(plateId).match(/(\d+)$/);
-  const num = numMatch ? Number(numMatch[1]) : 0;
-  const sign = num % 2 === 0 ? 1 : -1;
-  const targetAngle = sign * (20 + (num % 5) * 3);
-  const startTime = performance.now();
+  const applyFrame = (frame) => {
+    for (const plate of viewState.plates) {
+      const pose = frame.poses[plate.id];
+      if (!pose) {
+        continue;
+      }
+      const group = dom.layerPlates.querySelector(`.plate-group[data-plate-id="${plate.id}"]`);
+      if (!group) {
+        continue;
+      }
+      const tr = formatPlateTransform(plate, pose, viewState.massProps);
+      if (tr) {
+        group.setAttribute("transform", tr);
+      } else {
+        group.removeAttribute("transform");
+      }
+      if (pose.state === "fallen") {
+        group.setAttribute("opacity", "0");
+      }
+    }
+  };
 
+  if (durationMs <= 25) {
+    applyFrame(frames[frames.length - 1]);
+    return waitMs(durationMs);
+  }
+
+  const startTime = performance.now();
   return new Promise((resolve) => {
     let finished = false;
     const finish = () => {
@@ -901,6 +1155,7 @@ function animatePlateFall(plateId, durationMs) {
         return;
       }
       finished = true;
+      applyFrame(frames[frames.length - 1]);
       resolve();
     };
 
@@ -909,14 +1164,8 @@ function animatePlateFall(plateId, durationMs) {
         return;
       }
       const p = Math.min(1, (now - startTime) / durationMs);
-      const ease = p * p;
-      const dy = 520 * ease;
-      const deg = targetAngle * ease;
-      plateGroup.setAttribute(
-        "transform",
-        `translate(0 ${dy.toFixed(1)}) rotate(${deg.toFixed(1)} ${center.x.toFixed(1)} ${center.y.toFixed(1)})`,
-      );
-      plateGroup.setAttribute("opacity", String(Math.max(0, 1 - p * 0.95).toFixed(2)));
+      const idx = Math.min(frames.length - 1, Math.floor(p * frames.length));
+      applyFrame(frames[idx]);
       if (p < 1) {
         window.requestAnimationFrame(tick);
       } else {
@@ -925,7 +1174,7 @@ function animatePlateFall(plateId, durationMs) {
     };
 
     window.requestAnimationFrame(tick);
-    window.setTimeout(finish, durationMs + 40);
+    window.setTimeout(finish, durationMs + 80);
   });
 }
 
@@ -963,7 +1212,7 @@ function showClearModal(clearEvent) {
   dom.clearBufferUsed.textContent = String(clearEvent.bufferUsedCount);
   dom.clearStars.textContent = "";
   for (let i = 1; i <= 3; i += 1) {
-    dom.clearStars.appendChild(createStarIcon(i <= clearEvent.stars, 28));
+    dom.clearStars.appendChild(createStarIcon(i <= clearEvent.stars, 32));
   }
   dom.clearStars.setAttribute("aria-label", `星${clearEvent.stars}個獲得`);
 
@@ -997,13 +1246,18 @@ function showDeadlockModal(message) {
   openModal(dom.deadlockModal, dom.btnUndoDeadlock);
 }
 
-async function playEventSequence(events) {
+async function playEventSequence(events, frames) {
   const reduced = isReducedMotion();
-  const dFly = reduced ? 20 : 340;
-  const dChain = reduced ? 20 : 220;
-  const dFall = reduced ? 20 : 520;
-  const dBoxComplete = reduced ? 20 : 360;
-  const dBoxEnter = reduced ? 20 : 240;
+  const dFly = reduced ? 20 : 300;
+  const dChain = reduced ? 20 : 180;
+  const dBoxComplete = reduced ? 20 : 300;
+  const dBoxEnter = reduced ? 20 : 200;
+  const dPhysics = reduced ? 20 : Math.min(576, Math.max(260, (frames?.length ?? 0) * 24));
+
+  const physEvents = events.filter((ev) =>
+    ev.type === "plateSwing" || ev.type === "plateDrop" || ev.type === "plateRest" || ev.type === "plateFall",
+  );
+  let physicsPlayed = false;
 
   for (const ev of events) {
     if (ev.type === "screwToBox") {
@@ -1014,18 +1268,22 @@ async function playEventSequence(events) {
 
       viewState.remainingScrewIds = viewState.remainingScrewIds.filter((id) => id !== ev.screwId);
       viewState.moves += 1;
-      renderBoard();
-      renderHud();
+      viewState.comboCount = ev.comboCount ?? viewState.comboCount + 1;
+      renderAll();
 
       playSound("screw");
       vibrate(12);
+      spawnParticles(startPt.x, startPt.y, getColorInfo(ev.color).fill, 10);
+      if (viewState.comboCount >= 2) {
+        spawnPopup(startPt.x, startPt.y - 16, `COMBO ×${viewState.comboCount}!`, "#FFD24C");
+      }
       await animateFlyingScrew(ev.color, startPt, endPt, dFly);
 
       const box = viewState.boxes[ev.boxIndex];
       if (box) {
         box.count = Math.min(BOX_CAPACITY, box.count + 1);
       }
-      playSound("box");
+      playSound("box", viewState.comboCount);
       renderBoxes();
       renderHud();
     } else if (ev.type === "screwToBuffer") {
@@ -1037,8 +1295,8 @@ async function playEventSequence(events) {
       viewState.remainingScrewIds = viewState.remainingScrewIds.filter((id) => id !== ev.screwId);
       viewState.moves += 1;
       viewState.bufferUsedCount += 1;
-      renderBoard();
-      renderHud();
+      viewState.comboCount = 0;
+      renderAll();
 
       playSound("screw");
       vibrate(12);
@@ -1047,16 +1305,49 @@ async function playEventSequence(events) {
       viewState.buffer[ev.bufferIndex] = { screwId: ev.screwId, color: ev.color };
       renderBuffer();
       renderHud();
-    } else if (ev.type === "plateFall") {
-      playSound("plateFall");
-      vibrate([20, 30, 35]);
-      await animatePlateFall(ev.plateId, dFall);
-      viewState.activePlateIds = viewState.activePlateIds.filter((id) => id !== ev.plateId);
-      renderBoard();
+    } else if (
+      ev.type === "plateSwing" ||
+      ev.type === "plateDrop" ||
+      ev.type === "plateRest" ||
+      ev.type === "plateFall"
+    ) {
+      if (!physicsPlayed) {
+        physicsPlayed = true;
+        const hasFall = physEvents.some((e) => e.type === "plateFall");
+        const hasRest = physEvents.some((e) => e.type === "plateRest");
+        const hasSwing = physEvents.some((e) => e.type === "plateSwing");
+        if (hasSwing) {
+          playSound("plateSwing");
+          vibrate(16);
+        }
+        if (hasRest) {
+          playSound("plateRest");
+          vibrate([18, 20, 18]);
+        }
+        if (hasFall) {
+          playSound("plateFall");
+          vibrate([20, 30, 35]);
+        }
+
+        const focusPlate = viewState.plates.find((p) => p.id === ev.plateId);
+        const com = focusPlate ? getPlateCenterOfMass(focusPlate) : { x: 180, y: 225 };
+        const tag = hasFall ? "FALL!" : hasRest ? "REST!" : hasSwing ? "SWING!" : "DROP!";
+        spawnPopup(com.x, com.y, tag, hasFall ? "#FF9EA6" : "#FFD24C");
+        if (hasRest) {
+          spawnParticles(com.x, com.y + 18, "#22D3EE", 8);
+        }
+
+        await animatePhysicsFrames(frames, dPhysics);
+        viewState.platePoses = cloneDisplayPoses(gameState.platePoses);
+        viewState.activePlateIds = gameState.activePlateIds.slice();
+        viewState.lastPhysicsTag = gameState.lastPhysicsTag;
+        renderAll();
+      }
     } else if (ev.type === "boxComplete") {
       completingBoxIndex = ev.boxIndex;
       playSound("boxComplete");
       vibrate([18, 25, 18]);
+      spawnParticles(180, 24, "#FFD24C", 18);
       renderBoxes();
       await waitMs(dBoxComplete);
       completingBoxIndex = -1;
@@ -1079,6 +1370,7 @@ async function playEventSequence(events) {
       const endPt = getSvgPointForElement(boxEl);
 
       viewState.buffer[ev.bufferIndex] = null;
+      viewState.comboCount = ev.comboCount ?? viewState.comboCount + 1;
       renderBuffer();
       await animateFlyingScrew(ev.color, startPt, endPt, dChain);
 
@@ -1086,13 +1378,14 @@ async function playEventSequence(events) {
       if (box) {
         box.count = Math.min(BOX_CAPACITY, box.count + 1);
       }
-      playSound("box");
+      playSound("box", viewState.comboCount);
       renderBoxes();
       renderHud();
     } else if (ev.type === "clear") {
       updateClearRecord(currentStage.id, ev.moves, ev.stars);
       playSound("clear");
       vibrate([30, 40, 30, 40, 60]);
+      spawnParticles(180, 180, "#FFD24C", 18);
       viewState = cloneDisplayState(gameState);
       renderAll();
       showClearModal(ev);
@@ -1111,7 +1404,7 @@ async function handleScrewTap(screwId) {
     return;
   }
   ensureAudioContext();
-  const result = tapScrew(gameState, screwId);
+  const result = tapScrew(gameState, screwId, { recordFrames: true });
   const blocked = result.events.find((ev) => ev.type === "blocked");
   if (blocked) {
     playSound("blocked");
@@ -1128,7 +1421,7 @@ async function handleScrewTap(screwId) {
   renderHud();
 
   try {
-    await playEventSequence(result.events);
+    await playEventSequence(result.events, result.frames);
   } finally {
     completingBoxIndex = -1;
     enteringBoxIndex = -1;
@@ -1182,7 +1475,7 @@ function handleHint() {
   }
   activeHint = hint;
   setToast(hint.reason, "hint", 5000);
-  renderBoard();
+  renderAll();
 }
 
 function handleToggleSymbols() {
@@ -1225,6 +1518,7 @@ function renderStageGrid() {
     btn.type = "button";
     btn.className = "stage-card";
     btn.setAttribute("role", "listitem");
+    btn.setAttribute("data-band", String(stage.band));
 
     if (!unlocked) {
       btn.classList.add("is-locked");
@@ -1245,7 +1539,7 @@ function renderStageGrid() {
 
     const num = document.createElement("span");
     num.className = "stage-card-num tabular";
-    num.textContent = formatStageNum(stage.id);
+    num.textContent = `S${formatStageNum(stage.id)}`;
     btn.appendChild(num);
 
     if (!unlocked) {
