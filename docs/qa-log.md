@@ -716,3 +716,224 @@
   - **Bug v2-3 [Low]**：進捗バー 1%〜54% 中間域の白文字 vs シアン塗り（`#22D3EE`）＝ `1.81:1`（`text-shadow` 補助あり、`>=55%` は `9.02:1`）
   - **Bug v2-4 [Low]**：参考幅 `360×740` での最小ネジタップ領域 `39.60px`（主保証 `390×844` は `44.98px`、`1280×800` は `67.66px` で合格）
   - **Bug v2-5 [Low]**：中心点は上板外だが視覚円の一部が隣接上板とわずかに重なる箇所（`.plate-path { pointer-events: none; }` かつ `hitTest 144/144 (100%)` で操作影響なし）
+
+
+---
+
+# QA 検証ログ — ねじはずし工房（v3 UX 改善・工程4：検証 1周目）
+
+## 前提
+
+### 読込済み入力ファイル（全文確認済み）
+すべてプロジェクトフォルダ `/Volumes/RHSSD/02_開発/neji` 内（指定された隔離ヘッドレス Chrome 検証証跡 JSON 2件・スクリーンショット 3枚のみ例外参照）。
+- `.agents/agents/qa.md`
+- `docs/requirements.md`（v3：AC-01〜AC-42）
+- `docs/design.md`（v3：1〜11章）
+- v3 変更対象4ファイル全文：`index.html`（351行）, `style.css`（1,319行）, `js/main.js`（1,910行）, `README.md`（113行）
+- 既存検証ログ：`docs/qa-log.md`（v1・v2 全記録を保持）
+- 隔離ヘッドレス Chrome / CDP 実測証跡（`http://127.0.0.1:8772/`）：
+  - `/Users/gassy0514/.gemini/antigravity/brain/78c87e1b-cb03-47b1-a16d-9c104ccf61bf/scratch/v3_qa_browser_report.json`（1回目）
+  - `/Users/gassy0514/.gemini/antigravity/brain/78c87e1b-cb03-47b1-a16d-9c104ccf61bf/scratch/v3_qa_browser_report_r2.json`（最新コミット `3e4a72c` 再実測）
+  - `/Users/gassy0514/.gemini/antigravity/brain/78c87e1b-cb03-47b1-a16d-9c104ccf61bf/v3_mobile_390x844.png`
+  - `/Users/gassy0514/.gemini/antigravity/brain/78c87e1b-cb03-47b1-a16d-9c104ccf61bf/v3_mobile_reveal.png`
+  - `/Users/gassy0514/.gemini/antigravity/brain/78c87e1b-cb03-47b1-a16d-9c104ccf61bf/v3_pc_1280x800.png`
+
+### 検証環境・対象
+- 対象コミット：`HEAD = 3e4a72c`（`218ee10..HEAD` 範囲、最新修正コミット `3e4a72c`: `v3バグ修正: RAF進捗pを[0,1]へクランプしapplyFrameガードを追加`、`cfe8365`: `飛翔演出と揺れ・着地物理の同時並行開始`、`a5139e1`: `v3工程3完了`）
+- 差分ファイル（`git diff --stat 218ee10..HEAD -- ':!docs'`）：`README.md`, `index.html`, `js/main.js`, `style.css` の4ファイルのみ（429 insertions / 127 deletions）。`js/physics.js`, `js/geometry.js`, `js/logic.js`, `js/stages.js`, `tools/generate-stages.mjs`, `tests/*` は無変更。
+- 自動テスト：`node --test`（Node 標準テストランナー）を QA 自身で再実行。
+- 書き込み制限：単一ライター原則に従い、本ファイル `docs/qa-log.md` 末尾への追記のみ実施。他ファイルは一切変更しない。
+- サーバー管理：本サブエージェント内ではローカル HTTP サーバーを起動していない（外部送信・push・公開・デプロイ未実行）。
+
+## 決めたこと
+
+- **検証対象と判定粒度**：`docs/requirements.md`（v3）の全完了条件 **AC-01〜AC-42（42件）** を1件ずつ、実測コマンド出力・実ブラウザ JSON 2件・スクリーンショット 3枚・Node 読み取り専用状態検証に基づいて「合格 / 不合格 / ブロック（工程待ち）」で判定した。
+- **v3 改訂対象 AC の重点確認**：**AC-04 / AC-11 / AC-28 / AC-29 / AC-34 / AC-35 / AC-36 / AC-37 / AC-39 / AC-41 / AC-42** を中心に、r1・r2 の両ブラウザレポートおよび視覚反証観察で裏取りした。
+- **r1→r2 差分評価**：r1（`v3_qa_browser_report.json`）で `afterRevealStep8` が `s4Present: false, s6Present: false` であった点は、最新コミット `3e4a72c`（RAF 進捗 `p` の `[0, 1]` クランプ＋`applyFrame` ガード）適用後の r2（`v3_qa_browser_report_r2.json`）で **`s4Present: true, s6Present: true, domScrewCount: 9`、`p0Transform` `rotate(100.90)`、`p2Transform` `rotate(43.82)`、`pageExceptions: []`** および `v3_mobile_reveal.png` 視覚証拠で完全解消を確認した。
+- **重大度分類と総合判定**：Critical **0** / High **0** / Medium **0** / Low **5**（v2 継続4件：`Bug v2-2`〜`Bug v2-5` ＋ v3 新規1件：`Bug v3-1`）。Low のみは非ブロック確定ルールに準拠するため、**v3 QA 1周目の総合判定を「合格」**とする（AC-42 は ES-01 未承認・ローカルコミット停止待ちのため「ブロック（工程待ち・非不具合）」）。
+
+## 決めていないこと（未決事項）
+
+- **AC-42（ES-01：`git push` 可否のユーザー確認）**：現在 `## main...origin/main [ahead 6]`（ローカルコミット停止・リモート未 push）。完了前判定通過後にユーザーへ `git push` の可否を確認する運用待ち事項。
+- **v3 新規スクリーンショットの範囲**：AC-39 必須5種のうち、v3 改訂箇所に直結する ①初期スマホ（覆われネジ非表示：`v3_mobile_390x844.png`）・②ぶら下がり＋覆い解除（`v3_mobile_reveal.png`）・⑤PC `1280×800`（`v3_pc_1280x800.png`）を v3 で新規撮影確認済み。③乗っかり（`resting`）および ④クリアモーダルは変更非該当のため v2 取得画像（`v2_mobile_resting.png`, `v2_mobile_clear.png`）を継続証跡とし、クリアモーダルは v3 実測 JSON（`afterClear.clearModalVisible: true`）で再確認済み。
+- **クロスブラウザ・実機確認（継続）**：隔離ヘッドレス Chrome のみ実測済み。Safari / Firefox / 実機での WebAudio 実聴および `navigator.vibrate` 確認は人間最終確認事項とする。
+
+## サマリー（最新：v3 QA 1周目）
+
+- QA 周回数：**1 周目**（v3 UX 改善）
+- 対象コミット：`3e4a72c`（`HEAD -> main`, `origin/main` より ahead 6 / 未 push）
+- 完了条件（AC-01〜AC-42）集計：**42件中 合格 41 / 不合格 0 / ブロック（工程待ち・非不具合） 1（AC-42）**
+- 自動テスト（`node --test`）：**29 / 29 PASS**（fail 0, cancelled 0, skipped 0, todo 0, 所要 `507.926333ms`）
+- ブラウザコンソール衛生（`v3_qa_browser_report_r2.json`）：`consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`, `externalRequests: []`（**完全0件**）
+- 重大度別残件数：Critical **0** / High **0** / Medium **0** / Low **5**（`Bug v2-2`, `Bug v2-3`, `Bug v2-4`, `Bug v2-5`, `Bug v3-1`）
+- 総合判定：**合格**（Low 残件5件は記録のみ・非ブロック）
+
+---
+
+### 1. 自動テスト・差分・キーワード・衛生スキャン実測結果
+
+#### `node --test` 実行ログ（抜粋・全件 PASS）
+```text
+✔ AC-24: 同一シード再生成でバイト完全一致（物理シミュレーション込み） (421.864042ms)
+✔ AC-22: roundedRect の点包含判定と角丸境界・inset (1.238916ms)
+✔ AC-22: 回転 bar（カプセル形状）の包含判定・外接矩形・SVGパス (0.593875ms)
+✔ AC-22: lShape 4向き（TL/TR/BL/BR）の包含判定・非重複2矩形・直交6頂点SVGパス (0.626375ms)
+✔ AC-11 / AC-22: 凸多角形分解・重心計算・pose座標変換往復・動的覆い判定 (0.7825ms)
+✔ AC-22: 覆い判定・可視率・完全隠蔽板禁止・距離検査 (1.849583ms)
+✔ AC-01: 箱優先（同色2箱時は左優先）・コンボ増加・状態不変性 (5.823208ms)
+✔ AC-02: 空き穴移動（最左 null スロット格納）とコンボリセット (1.666292ms)
+✔ AC-03: 空き穴満杯時の拒否（状態・物理ポーズ・手数・history 不変） (0.192041ms)
+✔ AC-04: 覆われたネジの拒否 (0.185167ms)
+✔ AC-05 / AC-06: 箱完成・補充・予告進行および単発/多段連鎖自動移動（左から順） (0.842459ms)
+✔ AC-06: 非左詰め（抜けた穴を null のまま保持し、新ネジは最左 null へ格納） (1.447ms)
+✔ AC-11 / AC-13: 物理ぶら下がり・落下・クリア判定・星評価 (3.393ms)
+✔ AC-12: 詰み判定（成立・非成立） (1.130833ms)
+✔ AC-14 / AC-15: 物理ポーズ・動的覆い・コンボ含む完全 Undo と restart (3.93025ms)
+✔ AC-16: ヒント優先1（即落下→ぶら下がり→最少板→ID昇順）・優先2（空き穴行き） (0.616167ms)
+✔ AC-17 / AC-18: logic/physics/geometry は DOM 非依存で決定論的 (0.219333ms)
+✔ AC-07: 残りネジ2本以上の板は fixed を維持し動かない (1.457ms)
+✔ AC-08: 残り1本板は支点ピン誤差0.00pxでSVG +y方向へ回転し hanging になる (1.91775ms)
+✔ AC-08: 1本支点ぶら下がりが初期非重複の他板と衝突停止する (2.430667ms)
+✔ AC-09: 残り0本板が下方非重複プレートに着地・乗っかり（resting）する (0.798125ms)
+✔ AC-09: 残り0本板が下端で傾き・滑りまたは落下消失（fallen）する (1.495666ms)
+✔ AC-10: 支えプレートの回転・消失により resting 板が連鎖落下する (4.805625ms)
+✔ AC-11: ぶら下がり回転で下のネジが露出／新たに覆われる (1.340375ms)
+✔ AC-17 / AC-19: 初期重なり板は ignorePlateIds により非爆発、同一操作列は完全決定論的 (1.792959ms)
+✔ AC-20: 全40ステージが物理込みで解の一例により空き穴0回クリア可能 (307.402375ms)
+✔ AC-21: 5帯配分・色本数・隣接組異色・偏り制約・箱行列整合 (0.539167ms)
+✔ AC-22: 全40ステージが幾何制約に完全適合 (8.757291ms)
+✔ AC-23: 物理対応レイアウト型3系統分散・物理指標＆難易度閾値適合 (0.341916ms)
+ℹ tests 29 / pass 29 / fail 0 / cancelled 0 / skipped 0 / todo 0 / duration_ms 507.926333
+```
+
+#### 差分範囲・旧キーワード・外部 URL・衛生スキャン
+- `git diff --stat 218ee10..HEAD -- ':!docs'`：`README.md` (5行変更), `index.html` (2行変更), `js/main.js` (535行変更), `style.css` (14行変更) の4ファイルのみ。v3 不変ファイル（`js/physics.js`, `js/geometry.js`, `js/logic.js`, `js/stages.js`, `tools/generate-stages.mjs`, `tests/*`）は完全無変更。
+- 旧キーワード不在確認（`grep -rnE "layer-ghosts|layerGhosts|screw-ghost|isAnimating" index.html style.css js/ tools/ tests/ README.md`）：**0 hits（完全不在）**。
+- 外部 URL スキャン（`grep -rnE "https?://" index.html style.css js/ tools/ tests/`）：`index.html:7`（favicon data URI 内 SVG 名前空間）および `js/main.js:20`（`SVG_NS`）の **2件のみ**（外部通信ゼロ）。
+- コード衛生スキャン（`TODO|FIXME|console\.log|innerHTML|outerHTML|eval\(|new Function|<canvas|fetch\(|XMLHttpRequest|/Users/|/Volumes/`）：**0 hits**。
+- リモート未 push 確認（`git status -sb`）：`## main...origin/main [ahead 6]`、作業ツリークリーン。
+
+#### S01 初期・8手目のロジック真値照合（QA 読み取り専用 Node 検証）
+- 初期：`total: 18`, `free: 16`, `covered: [s4(p1,c2), s6(p1,c0)]`
+- 8手目終了（`s1.solution[7] = s9` → `screwToBox,plateSwing`）：
+  - `moves: 8`, `rem: 10`, `free: 9`, **`covered: [s5(p1,c1)]`**（`p2` 回転により `s5` が新たに覆われた）
+  - `s4 remaining? true`, `s6 remaining? true`（ともに露出へ遷移）
+  - 板状態：`p0 (bar, z=0, rem=1, hanging, 100.90°)`, `p1 (lShape, z=1, rem=3, fixed, 0.00°)`, `p2 (roundedRect, z=2, rem=1, hanging, 43.82°)`, `p3 (roundedRect, z=3, rem=5, fixed, 0.00°)`
+
+---
+
+## 完了条件の検証結果（v3 全42件）
+
+| 完了条件 | 合否 | 証跡・観察事実 |
+|---|---|---|
+| **AC-01** 外すルール（箱優先） | 合格 | `node --test` PASS（`tests/logic.test.mjs`, 5.82ms）。v3 不変。 |
+| **AC-02** 外すルール（空き穴移動） | 合格 | `node --test` PASS（1.67ms）。v3 不変。 |
+| **AC-03** 外すルール（空き穴満杯時の拒否） | 合格 | `node --test` PASS（0.19ms）。v3 不変。 |
+| **AC-04**［v3対象］動的覆われたネジの拒否ガード維持 | 合格 | `node --test` PASS（`AC-04: 覆われたネジの拒否`, 0.19ms）。`js/logic.js` は `218ee10..HEAD` で無変更のため防御的 `blocked (covered)` ガード・単体テスト互換を維持。 |
+| **AC-05** 箱の完成と補充 | 合格 | `node --test` PASS（0.84ms）。v3 不変。 |
+| **AC-06** 空き穴からの自動移動と連鎖 | 合格 | `node --test` PASS（0.84ms / 1.45ms）。v3 不変。 |
+| **AC-07** 物理状態（固定：`fixed`） | 合格 | `node --test` PASS（1.46ms）。v3 不変。 |
+| **AC-08** 物理状態（1本支点ぶら下がり：`hanging`） | 合格 | `node --test` PASS（1.92ms / 2.43ms）。`v3_mobile_reveal.png` でも `p0`・`p2` の支点回転と衝突停止を視覚確認。 |
+| **AC-09** 物理状態（0本落下・乗っかり・消失） | 合格 | `node --test` PASS（0.80ms / 1.50ms）。v3 不変。 |
+| **AC-10** 連鎖落下（サポート解除） | 合格 | `node --test` PASS（4.81ms）。v3 不変。 |
+| **AC-11**［v3対象］動的覆い判定（`isScrewCovered`） | 合格 | `node --test` PASS（`AC-11 / AC-22`, `AC-11 / AC-13`, `AC-11: ぶら下がり回転で下のネジが露出／新たに覆われる`, 1.34ms）。実ブラウザ r2 `revealAfterStep8` で `s4Present: true, s6Present: true, domScrewCount: 9`（露出2本出現＋`s5` 新規覆われ非表示）を確認。 |
+| **AC-12** 詰み判定 | 合格 | `node --test` PASS（1.13ms）。v3 不変。 |
+| **AC-13** クリア判定 | 合格 | `node --test` PASS（3.39ms）＋実ブラウザ r2 `afterClear`（`moves: "18", remaining: "0", clearModalVisible: true`）。 |
+| **AC-14** 完全 Undo（物理ポーズ・状態含む） | 合格 | `node --test` PASS（3.93ms）＋r1 `undoDuringAnim`（`moves: "0", remaining: "18", fallingChildren: 0, fxChildren: 0`）。 |
+| **AC-15** 最初からやり直す | 合格 | `node --test` PASS（3.93ms）＋`js/main.js:1753-1763` で `cancelAllAnimationsAndFx()` 実行確認。 |
+| **AC-16** ヒント判定 | 合格 | `node --test` PASS（0.62ms）＋`js/main.js:1765-1781` で `flushPendingAnimation()` 後即時実行確認。 |
+| **AC-17** 決定論性 | 合格 | `node --test` PASS（0.22ms / 1.79ms）。v3 不変。 |
+| **AC-18** UI 非依存とイベント列／フレーム列 | 合格 | `node --test` PASS（0.22ms）。v3 不変。 |
+| **AC-19** 物理テストスイート整備 | 合格 | `node --test` `tests/physics.test.mjs` 全件 PASS。v3 不変。 |
+| **AC-20** 40ステージ全件の物理込み可解性 | 合格 | `node --test` PASS（307.40ms）。`js/stages.js` 無変更。 |
+| **AC-21** 色本数・箱行列・5帯配分整合性 | 合格 | `node --test` PASS（0.54ms）。`js/stages.js` 無変更。 |
+| **AC-22** 幾何制約の完全適合 | 合格 | `node --test` PASS（8.76ms）。`js/stages.js` 無変更。 |
+| **AC-23** 物理対応レイアウト型分散・指標適合 | 合格 | `node --test` PASS（0.34ms）。`js/stages.js` 無変更。 |
+| **AC-24** 生成の再現性（バイト完全一致） | 合格 | `node --test` PASS（421.86ms）。`tools/generate-stages.mjs` 無変更。 |
+| **AC-25** 単一モジュール共用 | 合格 | `js/geometry.js`, `js/physics.js` 無変更・二重実装なし。 |
+| **AC-26** 広告ゲーム風・情報量多めのリッチ UI | 合格 | 外部素材ゼロ・純 CSS/SVG/Lucide のみ。`v3_mobile_390x844.png`, `v3_mobile_reveal.png`, `v3_pc_1280x800.png` でロイヤルコバルト×ゴールド二重枠・リベット・リボン・3Dボタン・木目板・光沢ドームネジを確認。 |
+| **AC-27** リッチ情報表示・物理／演出フィードバック | 合格 | `v3_mobile_reveal.png` で進捗バー `8/18`・星予報 `★★★`・コンボバッジ `×8`・物理状態バッジ `SWING`・`p0`/`p2` 支点ヒンジリング・空きネジ穴追従を視覚確認。初期0手目の誤バッジ非表示も `v3_mobile_390x844.png` / `v3_pc_1280x800.png` で維持確認。 |
+| **AC-28**［v3対象］覆われたネジの完全非表示・露出時の出現 | 合格 | 旧 `#layer-ghosts`/`.screw-ghost` 0 hits。r1 `initialHiddenCheck`：`ghostLayerExists: false, ghostClassCount: 0, totalDomScrews: 16, s4Present: false, s6Present: false, coveredAriaLeak: 0`。r1 `hiddenWithSymbolsOn`：`domScrewCount: 16, s4Present: false, s6Present: false, symbolCountInBoard: 0`。r2 `revealAfterStep8`：`s4Present: true, s6Present: true, domScrewCount: 9`（新規覆われ `s5` は非描画）。`v3_mobile_390x844.png` / `v3_pc_1280x800.png` / `v3_mobile_reveal.png` で視覚確認済み。 |
+| **AC-29**［v3対象］ヒット遮蔽防止 | 合格 | `style.css:686` `.plate-path { pointer-events: none; }`、`index.html:234` `#layer-falling` に `pointer-events="none"`、`style.css:700` `.falling-layer { pointer-events: none; }`。r1 `fallingLayerPointerEvents: "none", fallingHasScrewNodes: 0`、r2 `fallingInteractive: 0, p0InPlates: false`、落下中タップ `moves: 15→16`。 |
+| **AC-30** プレイ画面の基本表示項目・箱・空き穴・操作ボタン | 合格 | 3枚の v3 スクショすべてで S01・残・手・ベスト・箱2・予告3・空き穴5・戻す/ヒント/やり直す/一覧/記号/音ボタンを確認。r1 `afterRevealStep8` で `btnUndoDisabled: false, btnHintDisabled: false, btnRestartDisabled: false`。 |
+| **AC-31** 詰み／クリアモーダル・ステージ選択画面 | 合格 | クリアモーダル：r1・r2 `afterClear`（`moves: "18", remaining: "0", clearModalVisible: true, unlockedMax: 2`）。詰みモーダル・ステージ選択40面は v3 無変更（v1/v2 実測・単体テスト継承）。 |
+| **AC-32** `localStorage` 保存とフォールバック | 合格 | r1/r2 `unlockedMax: 2` 保存確認。`js/main.js:70-139` の `try/catch`・`sanitizeSave` 保護は無変更維持。 |
+| **AC-33** レスポンシブ＆1画面無スクロール | 合格 | r1/r2 とも `390×844` `noScroll: true`、`1280×800` `noScroll: true`。v3 スクショ3枚でもスクロール・はみ出し・崩れなし。 |
+| **AC-34**［v3対象］タップ領域 `>= 44px` | 合格 | r1 `initialHiddenCheck`：`390×844` で `minScrewW: 44.98, minScrewH: 44.98`（`>= 44px`）。参考幅 `360×740` は v2 継続 `Bug v2-4`（Low）。 |
+| **AC-35**［v3対象］非ブロッキング操作応答・確定同期・連打／確定後ガード | 合格 | ①落下中即タップ（r2 `tapDuringFall`）：`movesBeforeFall: 14`→80ms後 `movesAt80ms: 15, fallingCount: 1, fallingInteractive: 0, p0InPlates: false`→即タップで `movesAfterTap: 16, fallingCount: 2`。②飛翔×揺れ並列起動＆連打（r2 `rapid50msFly`：`moves: 2, remaining: 16, fxChildrenCount: 5`、`parallelSwingStart`：`p0Before: ""`→80ms後 `p0At80ms: "translate(201.61 210.45) rotate(6.34) translate(-199.80 -204.10)", movedBeforeFlyEnds: true`）。③同一ネジ連打＆クリア後整理（r1 `sameScrewDoubleTap`：`before: 0, after: 1, delta: 1`、r2 `afterClear`：`fallingLeft: 0, fxLeft: 0`）。④演出中 Undo（r1 `undoDuringAnim`：`moves: "0", remaining: "18", fallingChildren: 0, fxChildren: 0`）＋`js/main.js:1736-1882` で `isAnimating` ロック不在・即時応答確認。 |
+| **AC-36**［v3対象］`prefers-reduced-motion: reduce` 対応 | 合格 | `style.css:1312-1319` に `!important` 付きリセット維持。r1 `reducedMotionNoFallClone`：`matches: true, fallingChildren: 0, moves: "15"`。出現アニメ `.is-revealed` も `!reduced` ガード（`js/main.js:921`）＋CSS `!important` で抑止。 |
+| **AC-37**［v3対象］WCAG コントラスト・色覚多様性パレット＆記号切替 | 合格 | 7色パレット・コントラスト値は v2 から無変更。`v3_mobile_reveal.png`・`v3_pc_1280x800.png` で露出ネジ・箱・予告箱に単色 SVG 記号表示を確認。r1 `hiddenWithSymbolsOn`：`domScrewCount: 16, s4Present: false, s6Present: false, symbolCountInBoard: 0`（非表示の覆われネジは記号漏洩ゼロ）。 |
+| **AC-38** WebAudio 効果音・ミュート保存・振動ガード | 合格 | r1/r2 `externalRequests: []`, `consoleErrors: []`, `pageExceptions: []`。`navigator.vibrate` 安全ガード維持（`js/main.js:266-272`）。 |
+| **AC-39**［v3対象］必須スクリーンショット証跡の取得 | 合格 | v3 新規3枚取得確認：①初期スマホ（`v3_mobile_390x844.png`・隠れネジ非表示）、②ぶら下がり＋覆い解除（`v3_mobile_reveal.png`・`hanging`＋ヒンジリング＋`s4`/`s6` 出現）、⑤PC `1280×800`（`v3_pc_1280x800.png`・隠れネジ非表示＋記号ON）。③乗っかり（`v2_mobile_resting.png`）・④クリアモーダル（`v2_mobile_clear.png`）は変更非該当のため v2 画像継続証跡＋v3 JSON `afterClear.clearModalVisible: true` で確認済み。 |
+| **AC-40** スコープ外不存在・技術構成遵守 | 合格 | vanilla HTML/CSS/JS（ES Modules）のみ。外部素材・CDN・Canvas・外部物理エンジン・広告・課金等ゼロ。相対パス構成維持。 |
+| **AC-41**［v3対象］セキュリティ・コード衛生 | 合格 | 衛生スキャン全0 hits、外部URLは SVG 名前空間2件のみ。r2 `consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`, `externalRequests: []`。 |
+| **AC-42**［v3対象］README・単一ライター・ローカルコミット停止（ES-01） | **ブロック（工程待ち・非不具合）** | `README.md` に必須3項目（起動／再生成／Pages）と v3 動作記述（12〜13, 39行目）あり（見出し `## 特徴（v2）` のみ **Bug v3-1 [Low]**）。単一ライター遵守（差分4ファイルのみ）・無承認削除なし・`git status -sb` で `main...origin/main [ahead 6]`（ローカルコミット停止・`git push` 未実行、ユーザー ES-01 承認待ち）。 |
+
+---
+
+## エッジケース・エラー状態の検証結果
+
+| 検証項目 | 合否 | 証跡・観察事実 |
+|---|---|---|
+| 初期状態で記号表示 ON にした際の隠れネジ漏洩 | 合格 | r1 `hiddenWithSymbolsOn`：`domScrewCount: 16, s4Present: false, s6Present: false, symbolCountInBoard: 0`。 |
+| 同一ネジ連打（二重加算防止） | 合格 | r1 `sameScrewDoubleTap`：`before: 0, after: 1, delta: 1`。 |
+| 50ms 間隔の別ネジ連続タップ（並行飛翔 FX） | 合格 | r2 `rapid50msFly`：`moves: 2, remaining: 16, fxChildrenCount: 5`。 |
+| 飛翔演出中に揺れ開始（並列起動・t=80ms） | 合格 | r2 `parallelSwingStart`：`p0Before: ""` → `p0At80ms: "translate(201.61 210.45) rotate(6.34) translate(-199.80 -204.10)"`（`movedBeforeFlyEnds: true`）。 |
+| プレート落下離脱中（80ms）の下層ネジ即タップ | 合格 | r2 `tapDuringFall`：`movesAt80ms: 15, fallingCount: 1, fallingInteractive: 0, p0InPlates: false` → 即タップ `movesAfterTap: 16, fallingCount: 2`。 |
+| Undo 中の演出・落下クローン即リセット | 合格 | r1 `undoDuringAnim`：`moves: "0", remaining: "18", fallingChildren: 0, fxChildren: 0`。 |
+| クリア後の背景落下・FX 自動クリーンアップ | 合格 | r2 `afterClear`：`moves: "18", remaining: "0", clearModalVisible: true, fallingLeft: 0, fxLeft: 0, unlockedMax: 2`。 |
+| `prefers-reduced-motion: reduce` 時の落下クローン抑止 | 合格 | r1 `reducedMotionNoFallClone`：`matches: true, fallingChildren: 0, moves: "15"`。 |
+| r1→r2 で修正確認された RAF 負進捗クランプ | 合格 | コミット `3e4a72c` にて `spawnParticles`, `spawnFallingPlateAnim`, `spawnFlyingScrewFx`, `animatePhysicsFrames` すべての `p` を `Math.max(0, Math.min(1, ...))` にクランプ＋`applyFrame` の `!frame \|\| !frame.poses` ガード追加。r2 で `pageExceptions: []`、`revealAfterStep8` 正常通過。 |
+
+---
+
+## 視覚・アクセシビリティ検証結果（反証視点・v3 スクリーンショット3枚）
+
+- **`v3_mobile_390x844.png`（スマホ縦・初期0手目・記号OFF）**：
+  - 視覚的な証拠から、ロイヤルコバルト背景・ゴールド真鍮二重枠・4隅リベット・`S01` リボン・`残 18 / 手 0 / ベスト -`・進捗バー `0/18`・`予報 ★★★`・箱2個（朱赤・藍青）・予告3個（山吹・朱赤・山吹）・空き穴5個・3D操作ボタン3個が1画面にスクロールなしで収まり、折り返しやはみ出しがないことが観察される。
+  - 視覚的な証拠から、テレメトリ帯右端の誤バッジ（`×2` / `SWING`）は非表示であり、**盤面上の半透明ゴーストネジは一切描画されていない**ことが観察される（露出16本のみ：上左板5・L字板2・中央斜め棒板3・下横板6、`s4`・`s6` の色・形・破線リングはいずれも見えない）。
+  - 反証観察：視覚的な証拠から、上左板 `p2` の右縁にL字板 `p1` 上の青いネジの左端がわずかに接しているが、`.plate-path { pointer-events: none; }` により操作遮蔽はない（既知 `Bug v2-5 [Low]` と同系・軽微）。
+
+- **`v3_mobile_reveal.png`（スマホ縦・8手目・`hanging`＋覆い解除・記号ON）**：
+  - 視覚的な証拠から、ヘッダー右から2番目の記号ボタンが金色アクティブになり、進捗バー `8/18`・`予報 ★★★`・紫のコンボバッジ **`×8`**・青の物理状態バッジ **`SWING`** が明瞭に表示されていることが観察される。
+  - 視覚的な証拠から、箱トレーは山吹`◆`（`2/3`）・朱赤`●`（`0/3`）、予告は `次 ◆ ▲ [破線空スロット]` となっており、残10本（箱内残り1＋3＋待ち2箱×3＝10）と整合していることが観察される。
+  - 視覚的な証拠から、上左板 `p2` が青`▲`を支点（ゴールドのヒンジリング付き）に時計回りへ大きくぶら下がり、中央の暗木棒板 `p0` も山吹`◆`を支点（ゴールドのヒンジリング付き）にほぼ垂直へぶら下がって下板 `p3` 上端で停止していることが観察される。両板の空きネジ穴（暗木棒は明色縁付き）も板の回転角に追従している。
+  - 視覚的な証拠から、**初期画面で完全に隠れていた L字板 `p1` の `s4`（山吹`◆`）と `s6`（朱赤`●`）が初めて明瞭に出現**し、一方 `p2` の右下回転によって新たに覆われた `s5`（藍青`▲`）はゴースト表示されることなく完全に非表示であることが観察される。
+  - 反証観察：視覚的な証拠から、進捗バー `8/18` の白文字とシアン塗り境界が重なっている（既知 `Bug v2-3 [Low]`、黒系 `text-shadow` 補助で判読可能）。`s6`（朱赤`●`）の左下も `p2` 回転角から十分に離れており視認崩れ・重なり崩れは観察されない。
+
+- **`v3_pc_1280x800.png`（PC 2カラム・初期0手目・記号ON）**：
+  - 視覚的な証拠から、ヘッダーに「ねじはずし工房」ブランド名と `S01` リボン・`残 18 / 手 0 / ベスト -`・金色の記号ONボタン・ミュートボタンが整列し、左カラム（テレメトリ・箱/予告・空き穴・3Dボタン3個）と右の大型 SVG 盤面が1画面にスクロールなしで収まっていることが観察される。
+  - 視覚的な証拠から、盤面の露出16本すべてと箱2個・予告3個に単色 SVG 記号（`●` / `▲` / `◆`）が鮮明に描画され、**隠れネジ（`s4`・`s6`）やゴースト破線リングは一切存在しない**ことが観察される。
+  - 反証観察：レイアウト崩れ・文字切れ・重なり・横スクロールは観察されない。
+
+---
+
+## リグレッション・セキュリティ確認結果
+
+- **既存機能リグレッション**：**合格**（`node --test` 全29件 PASS、変更ファイルは `index.html`, `style.css`, `js/main.js`, `README.md` の4点のみ、`js/physics.js` / `js/geometry.js` / `js/logic.js` / `js/stages.js` / `tools/generate-stages.mjs` / `tests/*` は無変更）。
+- **機微情報露出なし**：**合格**（秘密情報・API キー・個人パス 0件）。
+- **外部通信・外部素材なし**：**合格**（`externalRequests: []`, `https?://` は SVG 名前空間2件のみ）。
+- **XSS・コード衛生**：**合格**（`innerHTML` / `outerHTML` / `eval` / `new Function` / `TODO` / `FIXME` / `console.log` / `<canvas` すべて0件）。
+- **コンソールエラー0件**：**合格**（r1/r2 ともに `consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`）。
+- **認証境界**：該当なし。
+
+---
+
+## 不具合チケット一覧（v3 新規＋継続残件サマリー）
+
+### Bug v3-1: `README.md:5` の見出し表記が `## 特徴（v2）` のまま残存
+- **重大度**: **Low**（非ブロック・文書表記のみの軽微な不整合）
+- **該当する完了条件**: AC-42（参考・ドキュメント整合）
+- **再現手順**:
+  1. `README.md` の 5〜13 行目を確認する。
+- **期待結果**: 本文 12〜13 行目に v3 変更内容（覆われたネジ完全非表示・落下中即タップ可）が追記されているため、見出しも `## 特徴` または `## 特徴（v3）` 等で整合していること。
+- **実測結果**: `README.md:5` の見出しが `## 特徴（v2）` のままになっている。
+- **影響**: 機能・ユーザー操作・必須3手順（起動・再生成・GitHub Pages）への影響なし。
+
+### 継続残件チケット（v2 から継承・すべて Low／非ブロック）
+- **Bug v2-2 [Low]**：クリアモーダル獲得星アイコン（`#FFD24C`）vs アイボリー背景（`#FFF8E7`）＝ `1.36:1`
+- **Bug v2-3 [Low]**：進捗バー 1%〜54% 中間域の白文字 vs シアン塗り（`#22D3EE`）＝ `1.81:1`（`v3_mobile_reveal.png` の `8/18` でも再現、`text-shadow` 補助あり・`>=55%` は `9.02:1`）
+- **Bug v2-4 [Low]**：参考幅 `360×740` での最小ネジタップ領域 `39.60px`（主保証 `390×844` は `44.98px`、`1280×800` は `67.66px` で合格）
+- **Bug v2-5 [Low]**：中心点は上板外だが視覚円の一部が隣接上板縁と近接・わずかに重なる箇所（v3 では覆われネジ完全非表示によりゴースト重なり分は解消、`.plate-path { pointer-events: none; }` により操作遮蔽なし）
+
+> 解消済み（クローズ維持）：v1 `Bug 1`（Medium）, `Bug 2`（Medium）, `Bug 6`（Low）／ v2 `Bug v2-1`（High）
