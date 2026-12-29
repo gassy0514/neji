@@ -114,7 +114,7 @@ button:focus-visible,
 .view[hidden],
 .modal-backdrop[hidden],
 [hidden] {
-  display: none;
+  display: none !important;
 }
 
 /* ===== 共通リッチパネル・二重枠 ===== */
