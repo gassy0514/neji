@@ -1874,6 +1874,9 @@ function renderStageGrid() {
 
 function showStageSelectView() {
   cancelAllAnimationsAndFx();
+  prevVisibleScrewIds = null;
+  viewState = cloneDisplayState(gameState);
+  renderAll();
   closeModals();
   renderStageGrid();
   dom.playView.hidden = true;
