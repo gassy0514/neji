@@ -470,8 +470,8 @@ const dom = {
   queuePreview: document.getElementById("queue-preview"),
   boardSvg: document.getElementById("board-svg"),
   layerPlates: document.getElementById("layer-plates"),
+  layerFalling: document.getElementById("layer-falling"),
   layerHinges: document.getElementById("layer-hinges"),
-  layerGhosts: document.getElementById("layer-ghosts"),
   layerHint: document.getElementById("layer-hint"),
   layerFx: document.getElementById("layer-fx"),
   toastMessage: document.getElementById("toast-message"),
@@ -498,7 +498,11 @@ let saveData = loadSaveData();
 let currentStage = getStageById(saveData.unlockedMax);
 let gameState = createInitialState(currentStage);
 let viewState = cloneDisplayState(gameState);
-let isAnimating = false;
+let animGen = 0;
+let activeSequence = false;
+let prevVisibleScrewIds = null;
+const activeFallingCleanups = new Set();
+const activeFxCleanups = new Set();
 let activeHint = null;
 let toastTimer = null;
 let completingBoxIndex = -1;
@@ -589,9 +593,9 @@ function renderHud() {
     dom.hudBest.textContent = "-";
   }
 
-  dom.btnUndo.disabled = isAnimating || gameState.history.length === 0;
-  dom.btnHint.disabled = isAnimating || gameState.status !== "playing";
-  dom.btnRestart.disabled = isAnimating;
+  dom.btnUndo.disabled = gameState.history.length === 0;
+  dom.btnHint.disabled = gameState.status !== "playing";
+  dom.btnRestart.disabled = false;
   renderTelemetry();
 }
 
@@ -688,7 +692,7 @@ function renderBuffer() {
   }
 }
 
-function createScrewVisual(colorIndex, covered = false) {
+function createScrewVisual(colorIndex) {
   const color = getColorInfo(colorIndex);
   const gradId = `url(#grad-screw-${color.id})`;
   const visual = createSvgElement("g", { class: "screw-visual" });
@@ -706,20 +710,18 @@ function createScrewVisual(colorIndex, covered = false) {
   );
 
   // Specular dome gloss
-  if (!covered) {
-    visual.appendChild(
-      createSvgElement("ellipse", {
-        cx: -3.8,
-        cy: -5.2,
-        rx: 4.8,
-        ry: 2.5,
-        fill: "#FFFFFF",
-        opacity: 0.42,
-        transform: "rotate(-22 -3.8 -5.2)",
-        "pointer-events": "none",
-      }),
-    );
-  }
+  visual.appendChild(
+    createSvgElement("ellipse", {
+      cx: -3.8,
+      cy: -5.2,
+      rx: 4.8,
+      ry: 2.5,
+      fill: "#FFFFFF",
+      opacity: 0.42,
+      transform: "rotate(-22 -3.8 -5.2)",
+      "pointer-events": "none",
+    }),
+  );
 
   if (saveData.showSymbols) {
     visual.appendChild(createSymbolSvgContent(colorIndex, color.fg, 15));
@@ -755,20 +757,18 @@ function createScrewVisual(colorIndex, covered = false) {
   return visual;
 }
 
-function createScrewNode(screw, covered) {
+function createScrewNode(screw, revealed = false) {
   const color = getColorInfo(screw.color);
   const g = createSvgElement("g", {
-    class: covered ? "screw-node screw-ghost" : "screw-node",
+    class: revealed ? "screw-node is-revealed" : "screw-node",
     "data-screw-id": screw.id,
     transform: `translate(${screw.x} ${screw.y})`,
     role: "button",
     tabindex: "0",
-    "aria-label": covered
-      ? `${color.label}のネジ（板に覆われています）`
-      : `${color.label}のネジ（外せます）`,
+    "aria-label": `${color.label}のネジ（外せます）`,
   });
 
-  g.appendChild(createScrewVisual(screw.color, covered));
+  g.appendChild(createScrewVisual(screw.color));
   g.appendChild(
     createSvgElement("circle", {
       class: "screw-hit",
@@ -864,11 +864,11 @@ function createHingeRingNode(screw) {
 function renderBoard(activePlates, remainingSet) {
   dom.layerPlates.textContent = "";
   dom.layerHinges.textContent = "";
-  dom.layerGhosts.textContent = "";
   dom.layerHint.textContent = "";
 
   const maxZ = activePlates.length > 0 ? activePlates[activePlates.length - 1].z : 0;
-  const coveredScrews = [];
+  const reduced = isReducedMotion();
+  const nextVisibleScrewIds = new Set();
 
   for (const plate of activePlates) {
     const pose = viewState.platePoses[plate.id];
@@ -915,10 +915,11 @@ function renderBoard(activePlates, remainingSet) {
     const screwLayer = createSvgElement("g", { class: "plate-screws", "data-plate-id": plate.id });
     for (const screw of plateRemainingScrews) {
       if (isScrewCovered(screw, activePlates, viewState.platePoses)) {
-        coveredScrews.push(screw);
-      } else {
-        screwLayer.appendChild(createScrewNode(screw, false));
+        continue;
       }
+      nextVisibleScrewIds.add(screw.id);
+      const revealed = prevVisibleScrewIds !== null && !reduced && !prevVisibleScrewIds.has(screw.id);
+      screwLayer.appendChild(createScrewNode(screw, revealed));
     }
     dom.layerPlates.appendChild(screwLayer);
 
@@ -927,11 +928,9 @@ function renderBoard(activePlates, remainingSet) {
     }
   }
 
-  for (const screw of coveredScrews) {
-    dom.layerGhosts.appendChild(createScrewNode(screw, true));
-  }
+  prevVisibleScrewIds = nextVisibleScrewIds;
 
-  if (activeHint && remainingSet.has(activeHint.screwId)) {
+  if (activeHint && remainingSet.has(activeHint.screwId) && nextVisibleScrewIds.has(activeHint.screwId)) {
     const targetScrew = viewState.screws.find((s) => s.id === activeHint.screwId);
     if (targetScrew) {
       dom.layerHint.appendChild(
@@ -1013,10 +1012,27 @@ function spawnParticles(x, y, fillColor, count = 10) {
 
   const durationMs = 460;
   const startTime = performance.now();
+  let finished = false;
+  let rafId = 0;
+  let timerId = 0;
   const finish = () => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+    }
+    if (timerId) {
+      window.clearTimeout(timerId);
+    }
+    activeFxCleanups.delete(finish);
     group.remove();
   };
   const tick = (now) => {
+    if (finished) {
+      return;
+    }
     const p = Math.min(1, (now - startTime) / durationMs);
     const ease = 1 - Math.pow(1 - p, 2);
     for (let i = 0; i < particles.length; i += 1) {
@@ -1026,13 +1042,14 @@ function spawnParticles(x, y, fillColor, count = 10) {
       pt.dot.setAttribute("opacity", (1 - p).toFixed(2));
     }
     if (p < 1) {
-      window.requestAnimationFrame(tick);
+      rafId = window.requestAnimationFrame(tick);
     } else {
       finish();
     }
   };
-  window.requestAnimationFrame(tick);
-  window.setTimeout(finish, durationMs + 60);
+  activeFxCleanups.add(finish);
+  rafId = window.requestAnimationFrame(tick);
+  timerId = window.setTimeout(finish, durationMs + 60);
 }
 
 function spawnPopup(x, y, text, fillColor = "#FFD24C") {
@@ -1047,20 +1064,134 @@ function spawnPopup(x, y, text, fillColor = "#FFD24C") {
   });
   el.textContent = text;
   dom.layerFx.appendChild(el);
-  window.setTimeout(() => {
+  let finished = false;
+  let timerId = 0;
+  const finish = () => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    if (timerId) {
+      window.clearTimeout(timerId);
+    }
+    activeFxCleanups.delete(finish);
     el.remove();
-  }, 540);
+  };
+  activeFxCleanups.add(finish);
+  timerId = window.setTimeout(finish, 540);
 }
 
-function animateFlyingScrew(colorIndex, startPt, endPt, durationMs) {
-  if (durationMs <= 25) {
+function spawnFallingPlateAnim(plate, startPose, frames, durationMs) {
+  if (isReducedMotion() || !plate) {
+    return;
+  }
+  const cloneAttrs = {
+    class: "falling-plate",
+    "pointer-events": "none",
+  };
+  const initTransform = formatPlateTransform(plate, startPose, viewState.massProps);
+  if (initTransform) {
+    cloneAttrs.transform = initTransform;
+  }
+  const clone = createSvgElement("g", cloneAttrs);
+  const d = plateToSvgPath(plate);
+  clone.appendChild(
+    createSvgElement("path", {
+      class: "plate-path",
+      d,
+      fill: MATERIAL_PATTERN[plate.material] ?? "#B27E4C",
+    }),
+  );
+  clone.appendChild(
+    createSvgElement("path", {
+      class: "plate-bevel",
+      d,
+    }),
+  );
+  const isDark = DARK_MATERIALS.has(plate.material);
+  const plateScrews = viewState.screws.filter((screw) => screw.plateId === plate.id);
+  for (const screw of plateScrews) {
+    clone.appendChild(createEmptyHoleNode(screw, isDark));
+  }
+  dom.layerFalling.appendChild(clone);
+
+  const poseTrack = Array.isArray(frames)
+    ? frames.map((frame) => frame.poses?.[plate.id]).filter(Boolean)
+    : [];
+  const hasFrameTrack = poseTrack.length > 1;
+  const basePose = startPose ?? { tx: 0, ty: 0, angle: 0, state: "free" };
+  const clampedDuration = Math.min(520, Math.max(280, durationMs));
+  const startTime = performance.now();
+  let finished = false;
+  let rafId = 0;
+  let timerId = 0;
+
+  const finish = () => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+    }
+    if (timerId) {
+      window.clearTimeout(timerId);
+    }
+    activeFallingCleanups.delete(finish);
+    clone.remove();
+  };
+
+  const applyProgress = (p) => {
+    let pose;
+    if (hasFrameTrack) {
+      const idx = Math.min(poseTrack.length - 1, Math.floor(p * poseTrack.length));
+      pose = poseTrack[idx];
+    } else {
+      pose = {
+        tx: basePose.tx,
+        ty: basePose.ty + 260 * p * p,
+        angle: basePose.angle + 0.14 * p,
+        state: "fallen",
+      };
+    }
+    const tr = formatPlateTransform(plate, pose, viewState.massProps);
+    if (tr) {
+      clone.setAttribute("transform", tr);
+    } else {
+      clone.removeAttribute("transform");
+    }
+    const opacity = p > 0.72 ? Math.max(0, 1 - (p - 0.72) / 0.28) : 1;
+    clone.setAttribute("opacity", opacity.toFixed(2));
+  };
+
+  const tick = (now) => {
+    if (finished) {
+      return;
+    }
+    const p = Math.min(1, (now - startTime) / clampedDuration);
+    applyProgress(p);
+    if (p < 1) {
+      rafId = window.requestAnimationFrame(tick);
+    } else {
+      finish();
+    }
+  };
+
+  activeFallingCleanups.add(finish);
+  applyProgress(0);
+  rafId = window.requestAnimationFrame(tick);
+  timerId = window.setTimeout(finish, clampedDuration + 120);
+}
+
+function spawnFlyingScrewFx(colorIndex, startPt, endPt, durationMs) {
+  if (durationMs <= 25 || isReducedMotion()) {
     return waitMs(durationMs);
   }
   const fx = createSvgElement("g", {
     transform: `translate(${startPt.x} ${startPt.y})`,
     "pointer-events": "none",
   });
-  fx.appendChild(createScrewVisual(colorIndex, false));
+  fx.appendChild(createScrewVisual(colorIndex));
   dom.layerFx.appendChild(fx);
 
   const liftRatio = 0.34;
@@ -1068,11 +1199,20 @@ function animateFlyingScrew(colorIndex, startPt, endPt, durationMs) {
 
   return new Promise((resolve) => {
     let finished = false;
+    let rafId = 0;
+    let timerId = 0;
     const finish = () => {
       if (finished) {
         return;
       }
       finished = true;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+      }
+      if (timerId) {
+        window.clearTimeout(timerId);
+      }
+      activeFxCleanups.delete(finish);
       fx.remove();
       resolve();
     };
@@ -1105,25 +1245,26 @@ function animateFlyingScrew(colorIndex, startPt, endPt, durationMs) {
 
       fx.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${deg.toFixed(1)}) scale(${scale.toFixed(2)})`);
       if (p < 1) {
-        window.requestAnimationFrame(tick);
+        rafId = window.requestAnimationFrame(tick);
       } else {
         finish();
       }
     };
 
-    window.requestAnimationFrame(tick);
-    window.setTimeout(finish, durationMs + 50);
+    activeFxCleanups.add(finish);
+    rafId = window.requestAnimationFrame(tick);
+    timerId = window.setTimeout(finish, durationMs + 50);
   });
 }
 
-function animatePhysicsFrames(frames, durationMs) {
+function animatePhysicsFrames(frames, durationMs, gen) {
   if (!Array.isArray(frames) || frames.length <= 1) {
     return waitMs(0);
   }
   const applyFrame = (frame) => {
     for (const plate of viewState.plates) {
       const pose = frame.poses[plate.id];
-      if (!pose) {
+      if (!pose || pose.state === "fallen") {
         continue;
       }
       const group = dom.layerPlates.querySelector(`.plate-group[data-plate-id="${plate.id}"]`);
@@ -1136,26 +1277,35 @@ function animatePhysicsFrames(frames, durationMs) {
       } else {
         group.removeAttribute("transform");
       }
-      if (pose.state === "fallen") {
-        group.setAttribute("opacity", "0");
-      }
     }
   };
 
   if (durationMs <= 25) {
-    applyFrame(frames[frames.length - 1]);
+    if (gen === animGen) {
+      applyFrame(frames[frames.length - 1]);
+    }
     return waitMs(durationMs);
   }
 
   const startTime = performance.now();
   return new Promise((resolve) => {
     let finished = false;
-    const finish = () => {
+    let rafId = 0;
+    let timerId = 0;
+    const finish = (applyFinal) => {
       if (finished) {
         return;
       }
       finished = true;
-      applyFrame(frames[frames.length - 1]);
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+      }
+      if (timerId) {
+        window.clearTimeout(timerId);
+      }
+      if (applyFinal && gen === animGen) {
+        applyFrame(frames[frames.length - 1]);
+      }
       resolve();
     };
 
@@ -1163,19 +1313,47 @@ function animatePhysicsFrames(frames, durationMs) {
       if (finished) {
         return;
       }
+      if (gen !== animGen) {
+        finish(false);
+        return;
+      }
       const p = Math.min(1, (now - startTime) / durationMs);
       const idx = Math.min(frames.length - 1, Math.floor(p * frames.length));
       applyFrame(frames[idx]);
       if (p < 1) {
-        window.requestAnimationFrame(tick);
+        rafId = window.requestAnimationFrame(tick);
       } else {
-        finish();
+        finish(true);
       }
     };
 
-    window.requestAnimationFrame(tick);
-    window.setTimeout(finish, durationMs + 80);
+    rafId = window.requestAnimationFrame(tick);
+    timerId = window.setTimeout(() => finish(true), durationMs + 80);
   });
+}
+
+function flushPendingAnimation() {
+  animGen += 1;
+  completingBoxIndex = -1;
+  enteringBoxIndex = -1;
+  activeSequence = false;
+  viewState = cloneDisplayState(gameState);
+  renderAll();
+}
+
+function cancelAllAnimationsAndFx() {
+  animGen += 1;
+  completingBoxIndex = -1;
+  enteringBoxIndex = -1;
+  activeSequence = false;
+  for (const cleanup of Array.from(activeFallingCleanups)) {
+    cleanup();
+  }
+  for (const cleanup of Array.from(activeFxCleanups)) {
+    cleanup();
+  }
+  dom.layerFalling.textContent = "";
+  dom.layerFx.textContent = "";
 }
 
 function openModal(modalEl, focusTarget) {
@@ -1246,20 +1424,87 @@ function showDeadlockModal(message) {
   openModal(dom.deadlockModal, dom.btnUndoDeadlock);
 }
 
-async function playEventSequence(events, frames) {
+async function playEventSequence(events, frames, prevViewState, gen) {
   const reduced = isReducedMotion();
   const dFly = reduced ? 20 : 300;
   const dChain = reduced ? 20 : 180;
   const dBoxComplete = reduced ? 20 : 300;
   const dBoxEnter = reduced ? 20 : 200;
   const dPhysics = reduced ? 20 : Math.min(576, Math.max(260, (frames?.length ?? 0) * 24));
+  const dFall = Math.min(520, Math.max(280, (frames?.length ?? 0) * 24));
 
   const physEvents = events.filter((ev) =>
     ev.type === "plateSwing" || ev.type === "plateDrop" || ev.type === "plateRest" || ev.type === "plateFall",
   );
+  const fallenEvents = physEvents.filter((ev) => ev.type === "plateFall");
+  const fallenIds = new Set(fallenEvents.map((ev) => ev.plateId));
+  const hasNonFallPhysics = physEvents.some((ev) =>
+    ev.type === "plateSwing" ||
+    ev.type === "plateRest" ||
+    (ev.type === "plateDrop" && !fallenIds.has(ev.plateId)),
+  );
+  const hasScrewMove = events.some((ev) => ev.type === "screwToBox" || ev.type === "screwToBuffer");
+
+  let physicsSoundPlayed = false;
   let physicsPlayed = false;
 
+  const playPhysicsFeedback = (focusPlateId) => {
+    if (physicsSoundPlayed) {
+      return;
+    }
+    physicsSoundPlayed = true;
+    const hasFall = fallenIds.size > 0;
+    const hasRest = physEvents.some((e) => e.type === "plateRest");
+    const hasSwing = physEvents.some((e) => e.type === "plateSwing");
+    if (hasSwing) {
+      playSound("plateSwing");
+      vibrate(16);
+    }
+    if (hasRest) {
+      playSound("plateRest");
+      vibrate([18, 20, 18]);
+    }
+    if (hasFall) {
+      playSound("plateFall");
+      vibrate([20, 30, 35]);
+    }
+    const focusPlate = viewState.plates.find((p) => p.id === focusPlateId);
+    const com = focusPlate ? getPlateCenterOfMass(focusPlate) : { x: 180, y: 225 };
+    const tag = hasFall ? "FALL!" : hasRest ? "REST!" : hasSwing ? "SWING!" : "DROP!";
+    spawnPopup(com.x, com.y, tag, hasFall ? "#FF9EA6" : "#FFD24C");
+    if (hasRest) {
+      spawnParticles(com.x, com.y + 18, "#22D3EE", 8);
+    }
+  };
+
+  if (fallenIds.size > 0) {
+    viewState.activePlateIds = viewState.activePlateIds.filter((id) => !fallenIds.has(id));
+    for (const plateId of fallenIds) {
+      const nextPose = gameState.platePoses[plateId];
+      if (nextPose) {
+        viewState.platePoses[plateId] = {
+          tx: nextPose.tx,
+          ty: nextPose.ty,
+          angle: nextPose.angle,
+          state: nextPose.state,
+          supportPlateIds: Array.isArray(nextPose.supportPlateIds) ? nextPose.supportPlateIds.slice() : [],
+        };
+      }
+      const plate = viewState.plates.find((p) => p.id === plateId);
+      const startPose = prevViewState?.platePoses?.[plateId];
+      spawnFallingPlateAnim(plate, startPose, frames, dFall);
+    }
+    viewState.lastPhysicsTag = gameState.lastPhysicsTag;
+    playPhysicsFeedback(fallenEvents[0].plateId);
+    if (!hasScrewMove) {
+      renderAll();
+    }
+  }
+
   for (const ev of events) {
+    if (gen !== animGen) {
+      return;
+    }
     if (ev.type === "screwToBox") {
       const screw = viewState.screws.find((s) => s.id === ev.screwId);
       const startPt = screw ? { x: screw.x, y: screw.y } : { x: 180, y: 225 };
@@ -1277,7 +1522,10 @@ async function playEventSequence(events, frames) {
       if (viewState.comboCount >= 2) {
         spawnPopup(startPt.x, startPt.y - 16, `COMBO ×${viewState.comboCount}!`, "#FFD24C");
       }
-      await animateFlyingScrew(ev.color, startPt, endPt, dFly);
+      await spawnFlyingScrewFx(ev.color, startPt, endPt, dFly);
+      if (gen !== animGen) {
+        return;
+      }
 
       const box = viewState.boxes[ev.boxIndex];
       if (box) {
@@ -1300,7 +1548,10 @@ async function playEventSequence(events, frames) {
 
       playSound("screw");
       vibrate(12);
-      await animateFlyingScrew(ev.color, startPt, endPt, dFly);
+      await spawnFlyingScrewFx(ev.color, startPt, endPt, dFly);
+      if (gen !== animGen) {
+        return;
+      }
 
       viewState.buffer[ev.bufferIndex] = { screwId: ev.screwId, color: ev.color };
       renderBuffer();
@@ -1313,35 +1564,17 @@ async function playEventSequence(events, frames) {
     ) {
       if (!physicsPlayed) {
         physicsPlayed = true;
-        const hasFall = physEvents.some((e) => e.type === "plateFall");
-        const hasRest = physEvents.some((e) => e.type === "plateRest");
-        const hasSwing = physEvents.some((e) => e.type === "plateSwing");
-        if (hasSwing) {
-          playSound("plateSwing");
-          vibrate(16);
+        playPhysicsFeedback(ev.plateId);
+        if (hasNonFallPhysics) {
+          await animatePhysicsFrames(frames, dPhysics, gen);
+          if (gen !== animGen) {
+            return;
+          }
+          viewState.platePoses = cloneDisplayPoses(gameState.platePoses);
+          viewState.activePlateIds = gameState.activePlateIds.slice();
+          viewState.lastPhysicsTag = gameState.lastPhysicsTag;
+          renderAll();
         }
-        if (hasRest) {
-          playSound("plateRest");
-          vibrate([18, 20, 18]);
-        }
-        if (hasFall) {
-          playSound("plateFall");
-          vibrate([20, 30, 35]);
-        }
-
-        const focusPlate = viewState.plates.find((p) => p.id === ev.plateId);
-        const com = focusPlate ? getPlateCenterOfMass(focusPlate) : { x: 180, y: 225 };
-        const tag = hasFall ? "FALL!" : hasRest ? "REST!" : hasSwing ? "SWING!" : "DROP!";
-        spawnPopup(com.x, com.y, tag, hasFall ? "#FF9EA6" : "#FFD24C");
-        if (hasRest) {
-          spawnParticles(com.x, com.y + 18, "#22D3EE", 8);
-        }
-
-        await animatePhysicsFrames(frames, dPhysics);
-        viewState.platePoses = cloneDisplayPoses(gameState.platePoses);
-        viewState.activePlateIds = gameState.activePlateIds.slice();
-        viewState.lastPhysicsTag = gameState.lastPhysicsTag;
-        renderAll();
       }
     } else if (ev.type === "boxComplete") {
       completingBoxIndex = ev.boxIndex;
@@ -1350,6 +1583,9 @@ async function playEventSequence(events, frames) {
       spawnParticles(180, 24, "#FFD24C", 18);
       renderBoxes();
       await waitMs(dBoxComplete);
+      if (gen !== animGen) {
+        return;
+      }
       completingBoxIndex = -1;
       viewState.boxes[ev.boxIndex] = null;
       renderBoxes();
@@ -1361,6 +1597,9 @@ async function playEventSequence(events, frames) {
       enteringBoxIndex = ev.boxIndex;
       renderBoxes();
       await waitMs(dBoxEnter);
+      if (gen !== animGen) {
+        return;
+      }
       enteringBoxIndex = -1;
       renderBoxes();
     } else if (ev.type === "bufferToBox") {
@@ -1372,7 +1611,10 @@ async function playEventSequence(events, frames) {
       viewState.buffer[ev.bufferIndex] = null;
       viewState.comboCount = ev.comboCount ?? viewState.comboCount + 1;
       renderBuffer();
-      await animateFlyingScrew(ev.color, startPt, endPt, dChain);
+      await spawnFlyingScrewFx(ev.color, startPt, endPt, dChain);
+      if (gen !== animGen) {
+        return;
+      }
 
       const box = viewState.boxes[ev.boxIndex];
       if (box) {
@@ -1400,10 +1642,17 @@ async function playEventSequence(events, frames) {
 }
 
 async function handleScrewTap(screwId) {
-  if (isAnimating) {
+  if (gameState.status !== "playing") {
     return;
   }
+  if (!gameState.remainingScrewIds.includes(screwId)) {
+    return;
+  }
+  if (activeSequence) {
+    flushPendingAnimation();
+  }
   ensureAudioContext();
+  const prevViewState = cloneDisplayState(viewState);
   const result = tapScrew(gameState, screwId, { recordFrames: true });
   const blocked = result.events.find((ev) => ev.type === "blocked");
   if (blocked) {
@@ -1417,25 +1666,25 @@ async function handleScrewTap(screwId) {
   activeHint = null;
   setToast("");
   gameState = result.state;
-  isAnimating = true;
+  const gen = ++animGen;
+  activeSequence = true;
   renderHud();
 
   try {
-    await playEventSequence(result.events, result.frames);
+    await playEventSequence(result.events, result.frames, prevViewState, gen);
   } finally {
-    completingBoxIndex = -1;
-    enteringBoxIndex = -1;
-    dom.layerFx.textContent = "";
-    viewState = cloneDisplayState(gameState);
-    isAnimating = false;
-    renderAll();
+    if (gen === animGen) {
+      completingBoxIndex = -1;
+      enteringBoxIndex = -1;
+      activeSequence = false;
+      viewState = cloneDisplayState(gameState);
+      renderAll();
+    }
   }
 }
 
 function handleUndo() {
-  if (isAnimating) {
-    return;
-  }
+  cancelAllAnimationsAndFx();
   ensureAudioContext();
   const previous = undo(gameState);
   if (!previous) {
@@ -1444,6 +1693,7 @@ function handleUndo() {
   }
   closeModals();
   activeHint = null;
+  prevVisibleScrewIds = null;
   gameState = previous;
   viewState = cloneDisplayState(gameState);
   setToast("1手戻しました", "info", 1400);
@@ -1451,12 +1701,11 @@ function handleUndo() {
 }
 
 function handleRestart() {
-  if (isAnimating) {
-    return;
-  }
+  cancelAllAnimationsAndFx();
   ensureAudioContext();
   closeModals();
   activeHint = null;
+  prevVisibleScrewIds = null;
   gameState = restart(currentStage);
   viewState = cloneDisplayState(gameState);
   setToast("最初からやり直します", "info", 1400);
@@ -1464,8 +1713,11 @@ function handleRestart() {
 }
 
 function handleHint() {
-  if (isAnimating || gameState.status !== "playing") {
+  if (gameState.status !== "playing") {
     return;
+  }
+  if (activeSequence) {
+    flushPendingAnimation();
   }
   ensureAudioContext();
   const hint = getHint(gameState);
@@ -1494,13 +1746,12 @@ function handleToggleMute() {
 }
 
 function loadStage(stageId) {
-  if (isAnimating) {
-    return;
-  }
+  cancelAllAnimationsAndFx();
   closeModals();
   currentStage = getStageById(stageId);
   gameState = createInitialState(currentStage);
   viewState = cloneDisplayState(gameState);
+  prevVisibleScrewIds = null;
   activeHint = null;
   setToast("");
   showPlayView();
@@ -1572,9 +1823,7 @@ function renderStageGrid() {
 }
 
 function showStageSelectView() {
-  if (isAnimating) {
-    return;
-  }
+  cancelAllAnimationsAndFx();
   closeModals();
   renderStageGrid();
   dom.playView.hidden = true;

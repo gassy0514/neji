@@ -697,6 +697,7 @@ button:focus-visible,
 
 .screw-hole,
 .hinge-ring,
+.falling-layer,
 .fx-layer {
   pointer-events: none;
 }
@@ -709,12 +710,8 @@ button:focus-visible,
   fill: transparent;
 }
 
-.screw-ghost {
-  opacity: 0.72;
-}
-
-.screw-ghost .screw-ring {
-  stroke-dasharray: 3.5 2.5;
+.screw-node.is-revealed .screw-visual {
+  animation: screw-reveal 160ms ease-out;
 }
 
 .screw-shake {
@@ -1269,6 +1266,11 @@ button:focus-visible,
 }
 
 /* ===== アニメーション定義 ===== */
+@keyframes screw-reveal {
+  0% { transform: scale(0.76); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
 @keyframes screw-shake {
   0% { transform: translateX(0); }
   16% { transform: translateX(-6px); }
