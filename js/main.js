@@ -1033,7 +1033,7 @@ function spawnParticles(x, y, fillColor, count = 10) {
     if (finished) {
       return;
     }
-    const p = Math.min(1, (now - startTime) / durationMs);
+    const p = Math.max(0, Math.min(1, (now - startTime) / durationMs));
     const ease = 1 - Math.pow(1 - p, 2);
     for (let i = 0; i < particles.length; i += 1) {
       const pt = particles[i];
@@ -1168,7 +1168,7 @@ function spawnFallingPlateAnim(plate, startPose, frames, durationMs) {
     if (finished) {
       return;
     }
-    const p = Math.min(1, (now - startTime) / clampedDuration);
+    const p = Math.max(0, Math.min(1, (now - startTime) / clampedDuration));
     applyProgress(p);
     if (p < 1) {
       rafId = window.requestAnimationFrame(tick);
@@ -1221,7 +1221,7 @@ function spawnFlyingScrewFx(colorIndex, startPt, endPt, durationMs) {
       if (finished) {
         return;
       }
-      const p = Math.min(1, (now - startTime) / durationMs);
+      const p = Math.max(0, Math.min(1, (now - startTime) / durationMs));
       let x = startPt.x;
       let y = startPt.y;
       let scale = 1;
@@ -1262,6 +1262,9 @@ function animatePhysicsFrames(frames, durationMs, gen) {
     return waitMs(0);
   }
   const applyFrame = (frame) => {
+    if (!frame || !frame.poses) {
+      return;
+    }
     for (const plate of viewState.plates) {
       const pose = frame.poses[plate.id];
       if (!pose || pose.state === "fallen") {
@@ -1317,7 +1320,7 @@ function animatePhysicsFrames(frames, durationMs, gen) {
         finish(false);
         return;
       }
-      const p = Math.min(1, (now - startTime) / durationMs);
+      const p = Math.max(0, Math.min(1, (now - startTime) / durationMs));
       const idx = Math.min(frames.length - 1, Math.floor(p * frames.length));
       applyFrame(frames[idx]);
       if (p < 1) {
