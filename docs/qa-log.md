@@ -645,3 +645,74 @@
 - **期待結果**: 視覚的にも上板と非重複でさらに見やすいこと。
 - **実測結果**: 外周がわずかに接近・重なっているが、`platePathPointerEvents: "none"` および実ブラウザ **`hitTest: 144/144 (100%, missed: 0)`** によりタップ遮蔽はゼロ。
 - **影響**: 軽微な見た目のみ（機能・操作影響なし）。
+
+
+---
+
+## v2 QA 2周目 再検証結果（Bug v2-1 修正確認・最新）
+
+### 前提
+- 確認した入力ファイル：`git show 8af6f2d`（`style.css:117`, `index.html:99-100`）、`docs/requirements.md`（AC-01〜AC-42）、`docs/design.md`、隔離ヘッドレス Chrome 実測証跡（`v2_qa_browser_report_r2.json`、`v2_mobile_390x844.png`、`v2_pc_1280x800.png`）。
+- 書き込み制限：`docs/qa-log.md` 末尾への追記のみ実施。既存記録・ソースコード・他役成果物は未変更。
+
+### 決めたこと
+- Bug v2-1（High）の修正差分（`[hidden] { display: none !important; }`＋初期バッジテキスト空化）が最小限かつ適切であり、実ブラウザ JSON・更新スクリーンショット2枚の両方で初期0手目の誤表示・コントラスト違反が完全解消されたことを実測確認した。
+- **AC-27 / AC-30 / AC-37 を「合格」へ更新**し、AC-28（`ghostTap`）・AC-30（`hint`）・AC-38（`mute`）も 2周目実測ログで補強確認した。
+- Critical **0** / High **0** / Medium **0** / Low **4**（Bug v2-2〜v2-5 は非ブロック確定ルールに準拠）のため、**v2 QA 2周目の総合判定を「合格」**とする。
+
+### 決めていないこと（未決事項）
+- **AC-42（ES-01 承認済み再コミット＆`git push`）**：完了前判定通過後に差分・対象ブランチを確認したうえで実行する工程待ち事項。
+- **2周目レポート外の個別確認（補完済み・参考注記）**：AC-31（詰みモーダル／ステージ選択40面／S40終端）・AC-32（通常リロード後再読込／破損 JSON）・AC-35（物理アニメ再生中の連打ロック）は、v2 個別 JSON ログ未収録（単体テスト・コード配線・v1 実測・v2 画像で補完確認済み）。クロスブラウザ（Safari / Firefox / 実機）および WebAudio 実聴確認は人間最終確認事項として継続。
+
+### サマリー（最新：v2 QA 2周目）
+- QA 周回数：**2 周目**（v2 仕様改訂）
+- 対象コミット：`8af6f2d`（`v2工程4差し戻し修正(Bug v2-1): [hidden]に!important付与と初期バッジ文字削除`）
+- 完了条件（AC-01〜AC-42）集計：**42件中 合格 41 / 不合格 0 / ブロック（工程待ち） 1（AC-42）**
+- 自動テスト（`node --test`）：**29 / 29 PASS**（fail 0, cancelled 0, skipped 0, todo 0, 所要 `611.128417ms`）
+- ブラウザコンソール衛生（`v2_qa_browser_report_r2.json`）：`consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`, `externalRequests: []`（**完全0件**）
+- 重大度別残件数：Critical **0** / High **0** / Medium **0** / Low **4**（Bug v2-2, Bug v2-3, Bug v2-4, Bug v2-5 ／ 解消済み：**Bug v2-1 [High]**）
+- 総合判定：**合格**
+
+### 1. 修正コミット確認（`git show 8af6f2d`）
+- `style.css:117`：`.view[hidden], .modal-backdrop[hidden], [hidden] { display: none !important; }`（後続 `.state-badge { display: inline-flex; }` 等による詳細度上書きを完全防止）。
+- `index.html:99-100`：`#badge-combo` と `#badge-physics` の初期ダミーテキスト（`×2` / `SWING`）を空文字化。
+- 最小2ファイル・3行のクリーンな修正差分であることを確認。
+
+### 2. 自動テスト再実行結果（`node --test`）
+```text
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 611.128417
+```
+
+### 3. 実ブラウザ再検証結果（`v2_qa_browser_report_r2.json`・`http://127.0.0.1:8771/`）
+| 検証項目 | 関連AC | 実測結果 | 判定 |
+|---|---|---|---|
+| 初期0手目バッジ（`390×844`） | AC-27, AC-30, AC-37 | `comboHidden: true, comboDisplay: "none", comboText: ""`, `physicsHidden: true, physicsDisplay: "none", physicsText: ""`, `noScroll: true` | 合格 |
+| 初期0手目バッジ（`1280×800`） | AC-27, AC-30, AC-37 | `comboDisplay: "none", physicsDisplay: "none", noScroll: true` | 合格 |
+| 1手目後のコンボバッジ制御 | AC-27 | `moves: "1", remaining: "17", comboHidden: true, comboDisplay: "none", comboText: ""`（表示時計算色：`rgb(255,255,255)` on `rgb(126,34,163)`＝`7.94:1`） | 合格 |
+| 覆われネジタップ反応（`ghostTap`） | AC-28 | `before: {rem:"18",moves:"0"} → after: {rem:"18",moves:"0"}`, `toast: "上の板に覆われているため外せません"`, `hasShake: true` | 合格 |
+| ヒント表示（`hint`） | AC-30（AC-16連動） | `hintNodes: 1`, `toast: "このネジはいまの箱に入ります"` | 合格 |
+| ミュート切替・保存（`mute`） | AC-38（AC-32連動） | `ariaPressed: "true", savedMuted: true` | 合格 |
+| コンソール／ネットワーク衛生 | AC-38, AC-41 | `consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`, `externalRequests: []` | 合格 |
+
+### 4. 視覚確認（2周目更新スクリーンショット2枚・反証視点）
+- **`v2_mobile_390x844.png`（初期0手目・390×844・記号OFF）**：
+  - 視覚的な証拠から、テレメトリ帯右端にあった誤った **`×2` バッジ**と暗色文字で判読不能だった **`SWING` バッジ**が完全に消え、`0/18` 進捗バーと `予報 ★★★` のみが整然と表示されていることが観察される。レイアウト崩れ・重なり・スクロールは観察されない。
+- **`v2_pc_1280x800.png`（初期0手目・PC 2カラム・記号ON）**：
+  - 視覚的な証拠から、左カラム最上部のテレメトリ帯右端でも `×2` および `SWING` バッジが完全に非表示となり、1画面無スクロール・記号ON視認性・ロイヤルコバルト×ゴールド真鍮枠の統一感が良好に保たれていることが観察される。
+
+### 5. AC 更新・チケットステータス総括
+- **合格へ更新**：**AC-27**, **AC-30**, **AC-37**（**Bug v2-1 [High] 解消・クローズ**）
+- **2周目実測で補強確認**：**AC-28**（`ghostTap`）, **AC-30**（`hint`）, **AC-38**（`mute`）
+- **工程待ち（非不具合）**：**AC-42**（ES-01 承認済み再コミット＆`git push` は完了前判定通過後に実行）
+- **残存チケット（Low のみ・非ブロック・記録継続）**：
+  - **Bug v2-2 [Low]**：クリアモーダル獲得星アイコン（`#FFD24C`）vs アイボリー背景（`#FFF8E7`）＝ `1.36:1`
+  - **Bug v2-3 [Low]**：進捗バー 1%〜54% 中間域の白文字 vs シアン塗り（`#22D3EE`）＝ `1.81:1`（`text-shadow` 補助あり、`>=55%` は `9.02:1`）
+  - **Bug v2-4 [Low]**：参考幅 `360×740` での最小ネジタップ領域 `39.60px`（主保証 `390×844` は `44.98px`、`1280×800` は `67.66px` で合格）
+  - **Bug v2-5 [Low]**：中心点は上板外だが視覚円の一部が隣接上板とわずかに重なる箇所（`.plate-path { pointer-events: none; }` かつ `hitTest 144/144 (100%)` で操作影響なし）
