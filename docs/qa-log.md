@@ -386,3 +386,262 @@
 - 重大度別残件：Critical **0** / High **0** / Medium **0** / Low **4**（Bug 3, Bug 4, Bug 5, Bug 7［視覚重複のみ］）
 - 完了条件：AC-01〜AC-34 全 **34 / 34 合格**
 - 書き込み権限遵守：`docs/qa-log.md` のみ更新（1・2周目履歴保持）。
+
+
+---
+
+# QA 検証ログ — ねじはずし工房（v2 仕様改訂 / 工程4：検証 1周目）
+
+## 前提
+
+### 読込済み入力ファイル（全文確認済み）
+すべてプロジェクトフォルダ `/Volumes/RHSSD/02_開発/neji` 内（指定された隔離ブラウザ検証証跡・スクリーンショット6枚のみ例外参照）。
+- `.agents/agents/qa.md`
+- `docs/requirements.md`（v2 承認済み・AC-01〜AC-42）
+- `docs/design.md`（v2 承認済み・1〜11章）
+- `docs/qa-log.md`（既存 v1 記録・保持確認）
+- 実装ファイル一式：`index.html`, `style.css`, `js/geometry.js`, `js/physics.js`, `js/logic.js`, `js/main.js`, `tools/generate-stages.mjs`, `tests/physics.test.mjs`, `tests/geometry.test.mjs`, `tests/logic.test.mjs`, `tests/stages.test.mjs`, `tests/generator.test.mjs`, `README.md`
+- 隔離ヘッドレス Chrome / CDP 実測証跡（`http://127.0.0.1:8770/`）：
+  - `v2_qa_browser_report.json`
+  - `v2_mobile_390x844.png`
+  - `v2_mobile_symbols_on.png`
+  - `v2_mobile_swing.png`
+  - `v2_mobile_resting.png`
+  - `v2_mobile_clear.png`
+  - `v2_pc_1280x800.png`
+
+### 検証環境・対象
+- **対象コミット**：`e941469`（`v2工程3完了: 2D剛体物理エンジン・広告ゲーム風リッチUI・物理対応40ステージ・テスト拡充`）
+- **単体・結合テスト実行**：QA 自身で `node --test` を実行（29/29 PASS、所要 `496.032208ms`）
+- **ステージ・衛生・コントラスト実測**：QA 自身で読み取り専用 Node コマンドおよび `grep` を実行
+- **書き込み制限**：単一ライター原則に従い、`docs/qa-log.md` 末尾への追記のみ実施。既存 v1 記録・ソースコード・設計書・他役成果物は一切未変更。
+- **サーバー管理**：本サブエージェント内では新規ローカル HTTP サーバーを起動していない。
+
+## 決めたこと
+
+- **検証対象と判定粒度**：`docs/requirements.md`（v2）の完了条件 **AC-01〜AC-42 全42件**を1件ずつ、実測コマンド出力・実ブラウザ JSON 数値・スクリーンショット6枚の直接視覚観察・コード確認に基づき「合格 / 不合格 / ブロック」で判定した。
+- **重大度分類基準**：`.agents/agents/qa.md` に準拠（Critical / High / Medium = ブロック・差し戻し、Low = 記録のみ・非ブロック）。
+- **Bug v2-1 の重大度判定（High）**：初期0手目の全画面（`v2_mobile_390x844.png`, `v2_mobile_symbols_on.png`, `v2_pc_1280x800.png`）で、未コンボ・物理イベント未発生にもかかわらず誤った **`×2` バッジ**と濃紺背景に対しコントラスト比 **`1.02:1〜1.19:1`**（ほぼ判読不能）の **`SWING` バッジ**が常時表示される不具合（`style.css:445` の `.state-badge { display: inline-flex; }` が `style.css:116` の `[hidden] { display: none; }` を詳細度同値の後勝ちで上書き）を確認。主要完了条件 **AC-27 / AC-30 / AC-37** に直結する視覚・情報整合・WCAG コントラスト違反であるため **High（ブロック・差し戻し）** と判定した。
+- **総合判定（v2 QA 1周目）**：Critical **0** / High **1** / Medium **0** / Low **4**（AC-01〜AC-42：合格 **38** / 不合格 **3** / ブロック［工程待ち］ **1**）のため **不合格（差し戻し）** とする。
+
+## 決めていないこと（未決事項）
+
+- **v2 ブラウザレポート未収録の実測項目（2周目再検証で補足推奨）**：
+  - `v2_qa_browser_report.json` には以下の個別実測フィールドが収録されていないため、QA 2周目の再撮影・再計測時に併せて確認することを推奨する（現時点ではコード・単体テスト・画像描画・v1 実績で補完確認済み）：
+    - **AC-28**：覆われネジのタップ時のシェイク・理由トースト・状態不変（`ghostTap` ログ）
+    - **AC-31**：詰みモーダル・ステージ選択画面（40面タイル・未解放選択不可）・ステージ40終端クリア（「全ステージ完了」無効化）の v2 実ブラウザ検証
+    - **AC-32**：通常リロード後の永続化再読込および破損 JSON フォールバックの v2 実ブラウザ検証
+    - **AC-35**：物理アニメーション再生中の連続タップ入力ロック（`rapidTapLock`）の v2 実ブラウザ検証
+    - **AC-38**：ミュート切替トグル・設定保存の v2 実ブラウザ検証
+- **レポート計測セレクタの軽微差異**：`v2_qa_browser_report.json` の `swingDemo.stateAttr: ""`・`restingDemo.stateP3: ""`・`allStates[].state: null`・`physicsBadge: ""` は、`.plate-group` に `data-state` 属性が未付与であることや取得タイミングに起因するレポート側の値であり、実際のスクリーンショット（`v2_mobile_swing.png`, `v2_mobile_resting.png`）では `SWING` / `REST` バッジと物理ポーズ・ヒンジリング・空き穴追従が正しく描画されていることを確認した。
+- **クロスブラウザ（Safari / Firefox / 実機 iOS・Android）確認・実聴確認**：本環境は隔離ヘッドレス Chrome のみ。WebAudio 実聴・実機振動 API は人間による最終確認事項とする。
+- **AC-42（ES-01 承認済み再コミット＆`git push`）**：完了前判定通過後に差分・対象ブランチを確認したうえで実行する工程待ち事項。
+
+## サマリー（v2 QA 1周目）
+
+- QA 周回数：**1 周目**（v2 仕様改訂）
+- 完了条件（AC-01〜AC-42）実施件数：**42** / 合格：**38** / 不合格：**3**（AC-27, AC-30, AC-37） / ブロック（工程待ち）：**1**（AC-42）
+- 自動テスト（`node --test`）：**29 / 29 PASS**（fail 0, cancelled 0, skipped 0, todo 0, 所要 `496.032208ms`）
+- ブラウザコンソール衛生（`v2_qa_browser_report.json`）：`consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`, `externalRequests: []`（**完全0件**）
+- 重大度別件数：Critical **0** / High **1**（Bug v2-1） / Medium **0** / Low **4**（Bug v2-2, Bug v2-3, Bug v2-4, Bug v2-5）
+- 総合判定：**不合格（差し戻し）**（Bug v2-1［High］の修正を要する）
+
+---
+
+## 1. 自動テスト実測ログ（`node --test`）
+
+```text
+✔ AC-24: 同一シード再生成でバイト完全一致（物理シミュレーション込み） (409.136208ms)
+✔ AC-22: roundedRect の点包含判定と角丸境界・inset (1.61225ms)
+✔ AC-22: 回転 bar（カプセル形状）の包含判定・外接矩形・SVGパス (0.605959ms)
+✔ AC-22: lShape 4向き（TL/TR/BL/BR）の包含判定・非重複2矩形・直交6頂点SVGパス (0.274667ms)
+✔ AC-11 / AC-22: 凸多角形分解・重心計算・pose座標変換往復・動的覆い判定 (0.804708ms)
+✔ AC-22: 覆い判定・可視率・完全隠蔽板禁止・距離検査 (1.528625ms)
+✔ AC-01: 箱優先（同色2箱時は左優先）・コンボ増加・状態不変性 (5.704334ms)
+✔ AC-02: 空き穴移動（最左 null スロット格納）とコンボリセット (1.37ms)
+✔ AC-03: 空き穴満杯時の拒否（状態・物理ポーズ・手数・history 不変） (0.175291ms)
+✔ AC-04: 覆われたネジの拒否 (0.186833ms)
+✔ AC-05 / AC-06: 箱完成・補充・予告進行および単発/多段連鎖自動移動（左から順） (1.569875ms)
+✔ AC-06: 非左詰め（抜けた穴を null のまま保持し、新ネジは最左 null へ格納） (1.421209ms)
+✔ AC-11 / AC-13: 物理ぶら下がり・落下・クリア判定・星評価 (2.738917ms)
+✔ AC-12: 詰み判定（成立・非成立） (1.154042ms)
+✔ AC-14 / AC-15: 物理ポーズ・動的覆い・コンボ含む完全 Undo と restart (5.489625ms)
+✔ AC-16: ヒント優先1（即落下→ぶら下がり→最少板→ID昇順）・優先2（空き穴行き） (0.44875ms)
+✔ AC-17 / AC-18: logic/physics/geometry は DOM 非依存で決定論的 (0.18475ms)
+✔ AC-07: 残りネジ2本以上の板は fixed を維持し動かない (1.169666ms)
+✔ AC-08: 残り1本板は支点ピン誤差0.00pxでSVG +y方向へ回転し hanging になる (3.3315ms)
+✔ AC-08: 1本支点ぶら下がりが初期非重複の他板と衝突停止する (1.715292ms)
+✔ AC-09: 残り0本板が下方非重複プレートに着地・乗っかり（resting）する (0.92425ms)
+✔ AC-09: 残り0本板が下端で傾き・滑りまたは落下消失（fallen）する (0.623291ms)
+✔ AC-10: 支えプレートの回転・消失により resting 板が連鎖落下する (3.122ms)
+✔ AC-11: ぶら下がり回転で下のネジが露出／新たに覆われる (1.196167ms)
+✔ AC-17 / AC-19: 初期重なり板は ignorePlateIds により非爆発、同一操作列は完全決定論的 (1.452917ms)
+✔ AC-20: 全40ステージが物理込みで解の一例により空き穴0回クリア可能 (298.034417ms)
+✔ AC-21: 5帯配分・色本数・隣接組異色・偏り制約・箱行列整合 (0.543958ms)
+✔ AC-22: 全40ステージが幾何制約に完全適合 (6.833875ms)
+✔ AC-23: 物理対応レイアウト型3系統分散・物理指標＆難易度閾値適合 (0.695625ms)
+ℹ tests 29 / suites 0 / pass 29 / fail 0 / cancelled 0 / skipped 0 / todo 0 / duration_ms 496.032208
+```
+
+## 2. v2 全40ステージ実測統計（`js/stages.js`）
+
+- **`GENERATOR_META`**：`{"seed":20261229,"trials":25,"band":"all","limit":null,"totalTries":278}`（`elapsedMs`・`generatedAt` 等の時刻フィールド不含）
+- **レイアウト型全体分布**：`shelf_cascade`: **13** / `pendulum_gate`: **14** / `bars_weave`: **13**（計40面）
+- **板形状全体分布**：`bar`: 142 / `roundedRect`: 79 / `lShape`: 45（3種以内）
+- **素材全体分布**：`lightWood`: 58 / `metal`: 57 / `darkWood`: 53 / `midWood`: 52 / `slate`: 46
+
+| 帯 | 面数 | ネジ数 (min/med/max) | 板数 (min/med/max) | 重なり深さ | 覆われ割合 | 初期箱入り率 | 素朴詰み率 | 空き穴中央値 | `pivotSwingCount` | `plateLandingCount` | `swingUncoverCount` | `chainDropCount` | レイアウト分布 |
+|---|---:|---|---|---|---|---|---|---|---|---|---|---|---|
+| 帯1 (1-5) | 5 | 15 / 15 / 18 | 3 / 3 / 4 | 2 / 2 / 2 | 0.0667 / 0.1111 / 0.1333 | 0.6429 / 0.6923 / 0.7857 | 0 / 0 / 0 | 0 / 0 / 0 | 3 / 4 / 7 | 0 / 0 / 0 | 0 / 1 / 3 | 0 / 0 / 0 | shelf:2, pend:2, bars:1 |
+| 帯2 (6-15) | 10 | 21 / 27 / 27 | 5 / 5.5 / 6 | 2 / 2.5 / 3 | 0.1111 / 0.1574 / 0.3333 | 0.4444 / 0.5425 / 0.625 | 0 / 0 / 0.36 | 0 / 0 / 0 | 4 / 6 / 8 | 0 / 2 / 8 | 1 / 3 / 7 | 0 / 2 / 8 | pend:4, bars:3, shelf:3 |
+| 帯3 (16-25) | 10 | 30 / 33 / 36 | 6 / 6.5 / 7 | 2 / 3 / 4 | 0.1212 / 0.1972 / 0.303 | 0.3333 / 0.4243 / 0.5 | 0 / 0 / 0.12 | 0 / 0 / 0 | 6 / 8 / 10 | 0 / 2.5 / 6 | 1 / 3.5 / 9 | 0 / 2.5 / 6 | bars:4, shelf:3, pend:3 |
+| 帯4 (26-35) | 10 | 36 / 42 / 42 | 7 / 8 / 9 | 3 / 3 / 4 | 0.1538 / 0.2216 / 0.3333 | 0.3125 / 0.3769 / 0.5862 | 0.04 / 0.12 / 0.6 | 0 / 1 / 2 | 6 / 10 / 12 | 1 / 2 / 6 | 3 / 7 / 12 | 1 / 2 / 6 | shelf:4, pend:3, bars:3 |
+| 帯5 (36-40) | 5 | 45 / 45 / 45 | 9 / 10 / 10 | 3 / 3 / 4 | 0.2 / 0.2222 / 0.3778 | 0.25 / 0.2778 / 0.4286 | 0.04 / 0.08 / 0.2 | 0 / 1 / 3 | 6 / 11 / 16 | 2 / 7 / 13 | 4 / 5 / 11 | 2 / 7 / 13 | pend:2, bars:2, shelf:1 |
+
+※全数値が `docs/design.md` 5.4節の採用閾値帯内に収まることを確認（`tests/stages.test.mjs` PASS）。
+
+---
+
+## 3. 完了条件（AC-01〜AC-42）全42件の検証結果
+
+| 完了条件 | 合否 | 証跡・観察事実 |
+|---|---|---|
+| **AC-01** 外すルール（箱優先） | 合格 | `node --test` PASS（`tests/logic.test.mjs`、同色2箱時は左優先 `index 0`・元状態不変・コンボ増加）。 |
+| **AC-02** 外すルール（空き穴移動） | 合格 | `node --test` PASS（`tests/logic.test.mjs`、最左 `null` スロット格納・`bufferUsedCount+1`・`comboCount=0`）。 |
+| **AC-03** 外すルール（空き穴満杯時の拒否） | 合格 | `node --test` PASS（`tests/logic.test.mjs`、`blocked (bufferFull)` 返却、盤面・物理ポーズ・手数・`history` 不変）。 |
+| **AC-04** 外すルール（動的覆われたネジの拒否） | 合格 | `node --test` PASS（`tests/logic.test.mjs`、`blocked (covered)` 返却・状態不変）。 |
+| **AC-05** 箱の完成と補充 | 合格 | `node --test` PASS（`tests/logic.test.mjs`、`boxComplete`→`boxEnter`、予告3個進行）。 |
+| **AC-06** 空き穴からの自動移動と連鎖 | 合格 | `node --test` PASS（`tests/logic.test.mjs`、左順 `["b1","b2","b3","c1","c2"]` 多段連鎖・非左詰め `null` 保持）。 |
+| **AC-07** 物理状態（固定：`fixed`） | 合格 | `node --test` PASS（`tests/physics.test.mjs`、残り2本以上 `fixed`・`tx=ty=angle=0` 維持、`steps=0`）。 |
+| **AC-08** 物理状態（1本支点ぶら下がり：`hanging`） | 合格 | `node --test` PASS（`tests/physics.test.mjs`、支点誤差 `< 1e-6 px`・SVG `+y` 回転・非重複他板と衝突停止）＋`v2_mobile_swing.png` 実画面確認（`p0` `rotate(100.90)`）。 |
+| **AC-09** 物理状態（0本落下・乗っかり・消失） | 合格 | `node --test` PASS（`tests/physics.test.mjs`、`resting` 着地・傾き/滑り・`FALLEN_Y=490` 抜け `fallen`）＋`v2_mobile_resting.png` 実画面確認（`p3` `-139.24°` 着地）。 |
+| **AC-10** 連鎖落下（サポート解除） | 合格 | `node --test` PASS（`tests/physics.test.mjs`、支え板 `fixed→hanging` および消失による `chainDroppedPlateIds` 発火と再落下着地/消失）。 |
+| **AC-11** 動的覆い判定（`isScrewCovered`） | 合格 | `node --test` PASS（`tests/geometry.test.mjs`, `tests/physics.test.mjs`, `tests/logic.test.mjs`、回転・落下で「覆われ→露出」「露出→新たに覆われ」両方向確認）。 |
+| **AC-12** 詰み判定 | 合格 | `node --test` PASS（`tests/logic.test.mjs`、満杯かつ一致なし→`deadlock`、1本一致→`playing`）。 |
+| **AC-13** クリア判定 | 合格 | `node --test` PASS（`tests/logic.test.mjs`、`status="clear"`, `stars` 評価）＋`v2_mobile_clear.png` 確認。 |
+| **AC-14** 完全 Undo（物理ポーズ・状態含む） | 合格 | `node --test` PASS（`tests/logic.test.mjs`、`resting→hanging→fixed` 復元・`comboCount`/`lastPhysicsTag`/動的覆い復元）＋`v2_qa_browser_report.json` `undoAfterSwing`（`movesAfterUndo: "4"`, `transformAfterUndo: ""`, `matchesInitial: true`）。 |
+| **AC-15** 最初からやり直す | 合格 | `node --test` PASS（`tests/logic.test.mjs`、`restart` で全ポーズ・手数0・空き穴使用0・履歴空へ完全リセット）。 |
+| **AC-16** ヒント判定 | 合格 | `node --test` PASS（`tests/logic.test.mjs`、優先1：即落下→ぶら下がり→最少板→ID昇順、優先2：空き穴行き明示）。 |
+| **AC-17** 決定論性 | 合格 | `node --test` PASS（`tests/physics.test.mjs`, `tests/logic.test.mjs`、同一入力列で `poses` / `events` / `frames` が `deepEqual` 完全一致）。 |
+| **AC-18** UI 非依存とイベント列／フレーム列 | 合格 | `node --test` PASS＋`grep` で `js/geometry.js`, `js/physics.js`, `js/logic.js` 内に `document|window|localStorage|navigator|AudioContext|requestAnimationFrame` **0件**。 |
+| **AC-19** 物理テストスイート整備 | 合格 | `tests/physics.test.mjs` 新設・全8テストケース PASS（`fixed`/`hanging`/衝突停止/`resting`/傾き滑り/`fallen`/連鎖/動的覆い/`ignorePlateIds`/決定論性）。 |
+| **AC-20** 40ステージ全件の物理込み可解性 | 合格 | `node --test` PASS（`tests/stages.test.mjs`、40/40 `ok=true, bufferUsedCount=0`, `298.03ms`）。 |
+| **AC-21** 色本数・箱行列・5帯配分整合性 | 合格 | `node --test` PASS（`tests/stages.test.mjs`、全40面で5帯配分・3の倍数・各板2〜6本・隣接異色・全色使用・組数差 `<= 1`）。 |
+| **AC-22** 幾何制約の完全適合 | 合格 | `node --test` PASS（`tests/geometry.test.mjs`, `tests/stages.test.mjs`、余白/距離/盤面内/可視率/形状3種/回転 `bar` のみ）。 |
+| **AC-23** レイアウト型分散・物理＆難易度指標適合 | 合格 | `node --test` PASS（`tests/stages.test.mjs`）＋分布実測（`shelf_cascade:13, pendulum_gate:14, bars_weave:13`、全指標5.4節閾値内）。 |
+| **AC-24** 生成の再現性（バイト完全一致） | 合格 | `node --test` PASS（`tests/generator.test.mjs`、`--seed 12345 --band 1 --limit 2 --trials 25` バイト完全一致、`elapsedMs`/`generatedAt` 不含）＋`GENERATOR_META` 確認。 |
+| **AC-25** 単一モジュール共用 | 合格 | `grep` 確認：`js/logic.js`, `js/main.js`, `js/physics.js`, `tools/generate-stages.mjs`, `tests/*.test.mjs` が `js/geometry.js` / `js/physics.js` を import 共用（二重実装なし）。 |
+| **AC-26** 広告ゲーム風リッチ UI（質感・装飾） | 合格 | `v2_mobile_390x844.png`, `v2_pc_1280x800.png` でロイヤルコバルト背景・ゴールド真鍮二重枠・4隅リベット・赤 `S01` リボン・3Dキャンディボタン・木目/金属パターン・光沢ドームネジ・空きネジ穴を視覚確認。外部素材/CDN/Canvas なし。 |
+| **AC-27** リッチ情報表示・物理／演出フィードバック | **不合格** | 進捗バー（`0/18`, `5/18`, `7/21`, `18/18`）・リアルタイム星予報（`calcStars` 共用）・`v2_mobile_swing.png` の支点ヒンジリング・`SWING` / `REST` / `FALL` 状態は確認できたが、**初期0手目・未コンボ・物理イベント未発生時に `×2` バッジと判読不能な `SWING` バッジが常時表示される（Bug v2-1: High）**。 |
+| **AC-28** ゴースト表示・動的覆われネジタップ反応 | 合格（注記） | `v2_mobile_390x844.png`, `v2_mobile_symbols_on.png`, `v2_mobile_resting.png` で破線リング半透明ゴーストと記号表示を確認。拒否・シェイク・理由表示はコード（`js/main.js:962-976, 1408-1415`）・単体 AC-04 で確認済み（v2 レポート上の個別 `ghostTap` 実測ログは未収録のため2周目で補足推奨）。 |
+| **AC-29** ヒット遮蔽防止 | 合格 | `style.css:686` に `.plate-path { pointer-events: none; }`、実測 `platePathPointerEvents: "none"`、**`hitTest: 144 / 144 (100%, missed: 0)`**。 |
+| **AC-30** プレイ画面の基本表示項目・箱・空き穴・操作ボタン | **不合格** | リボン・残・手・ベスト・箱2個・予告3個・空き穴5個・戻す/ヒント/やり直す/一覧/記号/音ボタンの表示は確認したが、**初期0手目で誤った `×2` コンボと未発生 `SWING` バッジがテレメトリ帯に露出している（Bug v2-1: High）**。 |
+| **AC-31** 詰み／クリアモーダル・ステージ選択画面 | 合格（注記） | S01 クリアモーダル（`v2_mobile_clear.png`、`clearMoves: "18"`, `clearBufferUsed: "0"`, `clearStarsAria: "星3個獲得"`, `unlockedMax: 2`）を実測確認。詰みモーダル・ステージ選択40面・S40終端無効化はロジック／配線確認＋v1実測済み（v2 個別キャプチャは2周目補足推奨）。 |
+| **AC-32** `localStorage` 保存とフォールバック | 合格（注記） | `storageBlocked` 非クラッシュ・`savedShowSymbols: true`・`unlockedMax: 2`、`js/main.js:111-139` の全読み書き `try/catch`＋`sanitizeSave` 確認済み（v2 リロード再読込・破損 JSON ログは2周目補足推奨）。 |
+| **AC-33** レスポンシブ＆1画面無スクロール | 合格 | 実測：`390×844`（`844/844, 390/390, noScroll: true`）、`1280×800`（`800/800, noScroll: true`）、`1280×720`（`noScroll: true`）、参考 `360×740`（`noScroll: true`）。 |
+| **AC-34** タップ領域 `>= 44px` | 合格 | `390×844`：全ネジ **`44.98×44.98px`**、全6ボタン `minBtnW=44, minBtnH=44`。`1280×800`：**`67.66×67.66px`**。（参考幅 `360×740` の `39.60px` は **Bug v2-4: Low**）。 |
+| **AC-35** 物理アニメーション再生と入力ロック | 合格（注記） | `js/main.js:1119-1179, 1249-1433` でキーフレーム再生・`isAnimating` ロック・`try/finally` 安全解除を確認。`v2_mobile_swing.png` / `resting.png` で最終ポーズ確認済み（v2 再生中連打ログは2周目補足推奨）。 |
+| **AC-36** `prefers-reduced-motion: reduce` 対応 | 合格 | `style.css:1310-1317` に `!important` リセット、実測 `reducedMotion: { matches: true, btnTransitionDur: "1e-05s" }`、`js/main.js:275-280, 993, 1039, 1250-1255` で演出簡略化確認。 |
+| **AC-37** WCAG コントラスト・色覚多様性＆記号切替 | **不合格** | 7色パレット・記号 ON 描画（`v2_mobile_symbols_on.png`）自体は良好だが、**初期状態の `#badge-physics`（`SWING`）が透明背景（濃紺 `#102B5E/#0B1D3F`）に `#162033` 文字で描画され、実測コントラスト比 `1.19:1 / 1.02:1` と WCAG 基準を大幅下回る（Bug v2-1: High）**。 |
+| **AC-38** WebAudio 効果音・ミュート保存・振動ガード | 合格 | 外部音源0件・`externalRequests: []`・`consoleErrors: []`、`js/main.js:192-273` で8種 WebAudio 合成＋コンボ音程シフト＋`navigator.vibrate` 存在/try-catch ガード確認。 |
+| **AC-39** 必須スクリーンショット証跡の取得 | 合格 | ①初期 `v2_mobile_390x844.png`、②記号ON `v2_mobile_symbols_on.png`、③ぶら下がり `v2_mobile_swing.png`、④乗っかり `v2_mobile_resting.png`、⑤クリア `v2_mobile_clear.png`、⑥PC `v2_pc_1280x800.png` の全6枚を取得・直接視覚確認済み。 |
+| **AC-40** スコープ外不存在・技術構成遵守 | 合格 | vanilla HTML/CSS/JS（ES Modules）のみ、相対パス構成、`grep` で外部素材・CDN・フォント・Canvas・外部物理エンジン・広告/課金/ガチャ/ランキング/時間制限 **0件**。 |
+| **AC-41** セキュリティ・コード衛生 | 合格 | `grep` で外部API・個人情報・シークレット・個人絶対パス・TODO/FIXME・`console.log`・XSS 危険構文 **0件**、`consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`。 |
+| **AC-42** README・単一ライター・再コミット＆プッシュ | ブロック（工程待ち） | `README.md` 必須3項目（ローカル起動・物理対応ステージ再生成＆テスト・GitHub Pages 有効化）、単一ライター遵守、`.agents/skills/frontend-design/LICENSE.txt` 保持、`git status --short` クリーンを確認済み。ES-01 承認済み再コミット＆`git push` は完了前判定通過後のため未実行（工程待ち）。 |
+
+---
+
+## 4. 視覚・アクセシビリティ検証結果（反証視点・全6枚実視確認）
+
+- **`v2_mobile_390x844.png`（初期画面・390×844・記号OFF）**：
+  - 視覚的な証拠から、ロイヤルコバルト背景・金真鍮二重枠・4隅リベット・赤リボン `S01`・縦積み数値チップ（`残 18`, `手 0`, `ベスト -`）・艶アイボリー箱トレー（箱2個・予告3個）・空き穴5個・3Dキャンディボタン3個（戻す／ヒント／やり直す）が1画面にスクロールなしで収まっていることが観察される。
+  - **【反証検出・High：Bug v2-1】** 視覚的な証拠から、進捗 `0/18`・手数 `0` にもかかわらず、テレメトリ帯右端に**紫色の `×2` バッジ**と、**濃紺背景上に暗色文字でほぼ読めない `SWING` バッジ枠**が常時表示されていることが観察される。
+  - 反証観察（Low：Bug v2-5）：左上板 `p2` の右外縁と隣接する青▲ネジの円外周がわずかに接近・接触気味に見える（中心点は外側・`hitTest 144/144` で操作問題なし）。
+- **`v2_mobile_symbols_on.png`（初期画面・390×844・記号ON）**：
+  - 視覚的な証拠から、ヘッダー右から2番目の記号トグルボタンが金色（アクティブ）になり、盤面の外せるネジ・ゴースト破線リング内のネジ・箱2個・予告箱3個すべてに単色幾何記号（●▲◆）が高コントラストで描画されていることが観察される。
+  - **【反証検出・High：Bug v2-1】** 同様にテレメトリ帯右端に誤った `×2` と暗色 `SWING` が露出している。
+- **`v2_mobile_swing.png`（S01 手5・`hanging` 状態）**：
+  - 視覚的な証拠から、中央の濃いウォルナット棒板（`p0`）が上側の山吹◆ネジを支点として真下よりやや右（`rotate(100.90)`）へぶら下がり、下の受け板の上端に接触して停止していることが観察される。
+  - 視覚的な証拠から、支点ネジを囲むゴールド真鍮の**支点ヒンジリング**（二重円＋4隅の白ビス印）と、板の回転に追従した**空きネジ穴2個**（暗穴＋明るい縁）が鮮明に視認できる。
+  - 視覚的な証拠から、アクティブ状態となったテレメトリ帯右端の `×5`（紫）および `SWING`（青・白文字、`6.34:1`）はくっきりと判読できる。
+- **`v2_mobile_resting.png`（S06 手7・`resting` 状態）**：
+  - 視覚的な証拠から、テレメトリ帯右端に `×7`（紫）と `REST`（緑・白文字、`6.23:1`）が表示されている。
+  - 視覚的な証拠から、盤面下部のアルミ金属カプセル棒（`p3`）が `-139.24°` 回転した姿勢で下のアルミ L字板（`p4`）の上端に着地・乗っかりして静止し、2個の空きネジ穴も回転後の板上に追従していることが観察される。
+  - 視覚的な証拠から、上部の回転棒の背後に隠れたスレート板・茶色L字板のネジ3本が破線リング付き半透明ゴースト（記号付き）で表示されている。
+  - 反証観察（Low：Bug v2-5）：左上寄りスレート板の青▲ゴーストの下縁が回転棒の下端にわずかに重なっている。
+- **`v2_mobile_clear.png`（S01 クリアモーダル・390×844）**：
+  - 視覚的な証拠から、緑リボン見出し「ステージクリア」、星3個、手数 `18`、空き穴使用 `0`、3Dボタン「次のステージ →」「もう一度」「ステージ選択」が重なり・はみ出しなく美しく表示されていることが観察される。背後のヘッダーも `残 0` / `手 18` / `ベスト 18/★3`・`18/18`・`×18`・`FALL` へ正しく更新されている。
+  - 「次のステージ →」末尾の矢印アイコンは v2 設計書 `docs/design.md:53, 298` で Bug 5 解消済み（意図的配置）。
+  - 反証観察（Low：Bug v2-2）：アイボリーカード面（`#FFF8E7`）上の塗りつぶし星（`#FFD24C`）は実測コントラスト比 **`1.36:1`** と柔らかいため、濃い真鍮色の細い縁取り等があるとさらに際立つ。
+- **`v2_pc_1280x800.png`（PC 2カラム・記号ON）**：
+  - 視覚的な証拠から、左情報・操作カラム（テレメトリ帯・箱トレー・空き穴・3Dボタン）と右大盤面が1画面にスクロールなしで整然と収まり、ネジ実測 `67.66px`・記号表示も非常に明瞭である。
+  - **【反証検出・High：Bug v2-1】** 左カラム最上部のテレメトリ帯右端に、スマホ初期画面と同じく誤った **`×2` バッジ**と暗色文字で判読不能な **`SWING` バッジ**が露出していることが観察される。
+
+---
+
+## 5. リグレッション・セキュリティ確認結果
+
+- **既存機能リグレッション**：`node --test` **29/29 PASS**（v1 機能＋v2 物理機能すべて正常）。
+- **機微情報・外部URL・スコープ外**：**合格**（`http(s)://` は SVG 名前空間のみ。`fetch`/`XHR`/`WebSocket`/シークレット/絶対パス/`<canvas`/外部物理エンジン/広告/課金/ガチャ/ランキング/時間制限 **0件**）。
+- **XSS・コード衛生**：**合格**（`innerHTML`/`outerHTML`/`eval`/`new Function`/`TODO`/`FIXME`/`console.log` **0件**。`Date.now()` は `tools/generate-stages.mjs:946, 1016` の標準出力ログ計測のみ、`performance.now()` は `js/main.js:1015, 1067, 1150` のUIアニメ経過時間のみ）。
+- **単一モジュール共用・DOM 非依存**：**合格**（`js/geometry.js`, `js/physics.js`, `js/logic.js` に DOM API 依存 **0件**、`import` 共用確認済み）。
+- **`LICENSE.txt` 保持**：**合格**（`.agents/skills/frontend-design/LICENSE.txt` 保持確認済み）。
+- **コンソールエラー0件**：**合格**（`consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`, `externalRequests: []`）。
+- **入力検証**：**合格**（`sanitizeSave` 型・値域チェック＋`try/catch`、`tools/generate-stages.mjs` CLI 引数検証済み）。
+- **認証境界**：該当なし。
+
+---
+
+## 6. 不具合チケット一覧（v2 QA 1周目）
+
+### Bug v2-1: 初期0手目で `×2` バッジと暗色 `SWING` バッジが非表示にならず常時表示される（CSS 詳細度上書き＋コントラスト比 `1.02〜1.19:1`）
+- **重大度**: **High**（ブロック・修正必須／差し戻し）
+- **該当する完了条件**: **AC-27**（コンボ／物理状態バッジ）、**AC-30**（プレイ画面基本表示整合）、**AC-37**（WCAG コントラスト比）
+- **再現手順**:
+  1. ローカル HTTP サーバー経由でプレイ画面（`S01`、初期0手目）を `390×844` または `1280×800` で開く。
+  2. テレメトリ帯（`#telemetry-strip`）右端の `#badge-combo` と `#badge-physics` を確認する。
+- **期待結果**:
+  - コンボ `0`（`< 2`）および物理イベント未発生（`lastPhysicsTag === ""`）の初期状態では、両バッジとも `hidden` により**完全に非表示**であること。
+  - バッジ表示時は `.badge-swing` / `.badge-drop` / `.badge-rest` / `.badge-fall` / `.badge-combo` の背景色と高コントラスト文字色（`>= 4.5:1`）が必ず適用されること。
+- **実測結果**:
+  - `v2_mobile_390x844.png`, `v2_mobile_symbols_on.png`, `v2_pc_1280x800.png` の全3枚で、進捗 `0/18`・手数 `0` にもかかわらず紫の `×2` と透明背景・暗色文字の `SWING` が常時表示されている。
+  - **原因箇所**：
+    - `index.html:99-100`：`<span id="badge-combo" class="state-badge badge-combo tabular" hidden>×2</span>`、`<span id="badge-physics" class="state-badge" hidden>SWING</span>`（ロジック `js/main.js:559-575` は正しく `.hidden = true` を設定している）。
+    - `style.css:114-118` の `[hidden] { display: none; }`（詳細度 `(0,1,0)`）より後に定義された **`style.css:444-458` の `.state-badge { display: inline-flex; }`（詳細度 `(0,1,0)`）がカスケード後勝ちで上書き**し、`hidden` 属性が無効化されている。
+    - `#badge-physics` 初期状態は `.badge-swing` クラスを持たず背景透明（濃紺 `#102B5E`〜`#0B1D3F`）に `body` 文字色 `#162033` で描画されるため、実測コントラスト比 **`#162033` vs `#102B5E` = `1.19:1`**、**`#162033` vs `#0B1D3F` = `1.02:1`** とほぼ判読不能。
+- **影響**: 初期画面から誤ったコンボ状態（`×2`）と判読不能な物理状態（`SWING`）がユーザーに見え続け、ゲーム状態表示の信頼性とアクセシビリティ（WCAG コントラスト）を損なう。
+- **最小修正範囲**:
+  - `style.css:116` を `[hidden] { display: none !important; }`（または `.state-badge[hidden] { display: none; }`）へ修正し、`display` 指定を持つ他クラスからの後勝ち上書きを防止する。
+  - 併せて `index.html:99-100` の初期ダミーテキスト `×2` / `SWING` を空文字にしてもよい（任意、推奨）。
+
+### Bug v2-2: クリアモーダルの獲得星アイコン（`#FFD24C`）とアイボリー背景（`#FFF8E7`）のコントラスト比が低い
+- **重大度**: **Low**（非ブロック・記録のみ）
+- **該当する完了条件**: AC-37（参考：非テキスト UI 要素の視認性改善候補）
+- **再現手順**: `S01` クリア後、`v2_mobile_clear.png` の星3個アイコンを確認し、`#FFD24C` vs `#FFF8E7` のコントラスト比を算出する。
+- **期待結果**: よりくっきりとした星評価の視認性。
+- **実測結果**: 実測コントラスト比 **`1.36:1`**（形状・3個並列・`aria-label="星3個獲得"` はあるため判別は可能だが、背景とやや馴染む）。
+- **影響**: 軽微。濃い真鍮色（`#7A4A00` 等）の細い `stroke` を付けると視認性が向上する。
+
+### Bug v2-3: 進捗バー塗り 1%〜54% の中間域で白文字とシアン塗り（`#22D3EE`）が重なった際のコントラスト低下リスク
+- **重大度**: **Low**（非ブロック・記録のみ）
+- **該当する完了条件**: AC-37（参考）
+- **再現手順**: `style.css:397-410` および `js/main.js:549` を確認し、`#FFFFFF` vs `#22D3EE` のコントラスト比を算出する。
+- **期待結果**: 進捗バーのすべての%位置で高い可読性を維持すること。
+- **実測結果**: `#FFFFFF` vs `#22D3EE` = **`1.81:1`**（`text-shadow: 0 1px 2px rgba(9, 24, 54, 0.95)` で補助されており、`>= 55%` では `is-high-fill` で `#162033` = **`9.02:1`** に切り替わる。現状の撮影枚 `0/18`, `5/18`, `7/21`, `18/18` では判読良好）。
+- **影響**: 軽微（`40〜54%` 帯で白文字にシアン塗りが跨る際に見づらくなる可能性）。
+
+### Bug v2-4: 参考幅 `360×740` で最小ネジタップ領域が `39.60px`（`< 44px`）
+- **重大度**: **Low**（非ブロック・記録のみ）
+- **該当する完了条件**: AC-34（参考）
+- **再現手順**: `360×740` ビューポートで `.screw-hit` を計測する（`v2_qa_browser_report.json` `mobile360x740`）。
+- **期待結果**: 可能なら参考幅でも `44px × 44px` 以上。
+- **実測結果**: `minScrewW: 39.6, minScrewH: 39.6`（`noScroll: true` 維持。主保証 `390×844` は **`44.98px`**、`1280×800` は **`67.66px`** で合格）。
+- **影響**: 高さ740px以下の極小端末でタップ領域が約 `4.4px` 小さい。
+
+### Bug v2-5: 中心点は上板外だが視覚円の一部が隣接上板とわずかに重なる外せるネジ（ヒット遮蔽は解消済み）
+- **重大度**: **Low**（非ブロック・記録のみ）
+- **該当する完了条件**: AC-26 / AC-28 / AC-29（視覚のみ）
+- **再現手順**: `v2_mobile_390x844.png`（`p2` 右縁と隣接青▲ネジ）および `v2_mobile_resting.png`（青▲ゴースト下端と回転後板）を確認する。
+- **期待結果**: 視覚的にも上板と非重複でさらに見やすいこと。
+- **実測結果**: 外周がわずかに接近・重なっているが、`platePathPointerEvents: "none"` および実ブラウザ **`hitTest: 144/144 (100%, missed: 0)`** によりタップ遮蔽はゼロ。
+- **影響**: 軽微な見た目のみ（機能・操作影響なし）。
