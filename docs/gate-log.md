@@ -571,3 +571,99 @@
 ### 引き継ぎ・申し送り（自動承認時）
 - 非ブロック残件（Low バグ・任意指摘等）: **なし**（工程2時点）。工程3（実装）では、`docs/design.md` 第9節の8ステップに従い、`js/geometry.js`・`js/physics.js` 単一モジュール共用、`free` 状態の Undo 非保存、`GENERATOR_META` への時刻・`elapsedMs` 不含（バイト完全一致）、`.plate-path { pointer-events: none; }`、`<svg role="group">`、`prefers-reduced-motion: reduce`（`!important`）、ロイヤルコバルト×ゴールド真鍮リッチ UI（外部素材・CDN・フォント・Canvas・外部物理エンジンなし）を忠実に実装し、工程4（QA）で `AC-01`〜`AC-42` 全42件を実測検証すること。
 - 承認済みだが完了前判定通過後まで保留の不可逆操作（ES-01）: **再コミット＆`git push`**（`docs/brief.md:264-267` ユーザー明示承認済み。未依頼の新規リポジトリ作成・履歴改変・GitHub Pages 設定変更等は対象外）。
+
+
+---
+
+## ゲート判定記録 — 完了前判定（v2）（1 周目）
+
+### 前提
+- 対象ゲート・周回数: 完了前判定（v2） / 1 周目
+- ブランチ / コミットハッシュ: `main` / `b434f62`（`b434f62e477c0c8e1ea1c8b8bbc94c987f23d016`）※`origin/main` は `704696e`（v1）
+- 確認した入力ファイル・正本:
+  - `.agents/agents/approver.md`
+  - `.agents/agents/references-gate-criteria.md`
+  - `docs/brief.md`（正本：270行、末尾264〜270行目「改訂依頼 v2（2026-12-29）」含む）
+  - `docs/requirements.md`（v2 承認済み：430行）
+  - `docs/design.md`（v2 承認済み：860行）
+  - `docs/qa-log.md`（v2 QA 1〜2周目：718行）
+  - `docs/review.md`（v2 レビュー 1周目承認：398行）
+  - `docs/gate-log.md`（既存 v1・v2 ゲート1〜2記録：573行）
+  - `README.md`（112行）
+  - 読み取り照合対象：`index.html`, `style.css`, `js/{geometry,physics,logic,main,stages}.js`, `tools/generate-stages.mjs`, `tests/{generator,geometry,physics,logic,stages}.test.mjs`
+
+### 決めたこと
+- 判定結果: **自動承認**
+- 判定理由要約: 完了前判定（v2）に適用される全ハードゲート（HG-01〜HG-11）を実測証跡付きで満たし、停止を要するエスカレーション条件（ES-01〜ES-08）への該当もゼロであるため、`AA-01`〜`AA-05` に基づき自動承認とする。QA 最新残件は Critical **0** / High **0** / Medium **0** / Low **4**（AC-42 は本判定通過後の承認済み push で完了する工程待ち）、Reviewer 最新残件は必須 **0** / 任意 **8** につき、`HG-09` の確定ルールにより非ブロック残件を記録して通過させる。
+
+### 決めていないこと（未決事項）
+- 完了前判定（v2）をブロックする未決事項: **なし**
+- 本判定通過後に指揮者が実行する承認済み不可逆操作（**ES-01**）:
+  - `git push origin main`（`docs/brief.md:264-267` 改訂依頼 v2 にてユーザー明示承認済み。本承認者自身は実行しない。未依頼の履歴改変・新規リポジトリ作成・GitHub Pages 設定変更等は対象外・未実行）
+- 任意改善・最終確認事項（非ブロック）: 下記「引き継ぎ・申し送り」の Low 4件・任意 8件、および人間による見た目の最終確認・クロスブラウザ（Safari / Firefox / 実機 iOS・Android）・WebAudio 実聴／振動確認。
+
+### 観点別合否（ハードゲート）
+| ID | 基準 | 合否 | 根拠証跡（実測結果・ファイル参照） |
+|---|---|---|---|
+| HG-01 | 確定済み前提の反映・既決事項の再質問禁止 | 合格 | `docs/brief.md` の維持前提（6役体制、オリジナルタイトル「ねじはずし工房」、5帯40面配分、単一モジュール、UI 非依存、WebAudio 合成、`localStorage` のみ、外部物理エンジン禁止）および改訂依頼 v2（`:264-270`：広告ゲーム風リッチ UI、2D剛体物理によるぶら下がり・落下・乗っかり・動的覆い、物理対応ステージ再生成、再コミット＆プッシュ承認）が実装・テスト・文書に反映済み。既決事項の再質問なし。 |
+| HG-02 | 正本ファイルとの事実照合（創作・推測の排除） | 合格 | `docs/qa-log.md`・`docs/review.md`・`README.md` の事実記載および数値がディスク実物と一致。`GENERATOR_META` に時刻・`elapsedMs` 不含（`META_HAS_TIME: false`、`STAGES_META_CLEAN`）を確認。 |
+| HG-03 | 変更範囲の遵守・単一ライター原則 | 合格 | `git status --short` クリーン。`git diff --stat 704696e..HEAD` は 20 ファイル（`13,070 insertions(+), 9,346 deletions(-)`）、`git diff --diff-filter=D --name-only 704696e..HEAD` は空（削除 0 件）。`git log --name-status --oneline 704696e..HEAD` で全コミットが単一ライター権限範囲内（`23c9c10`: brief, `63dd2de`: req+gate, `7c746f7`: design+gate, `e941469`: 実装/生成/テスト/README, `fa099af`: qa-log, `8af6f2d`: Bug v2-1 最小修正 `index.html`/`style.css` 3行, `e809ffb`: qa-log, `b434f62`: review）を確認。 |
+| HG-04 | 必須構造・引き継ぎ成果物の完全性 | 合格 | `docs/requirements.md`（`:8,:37,:59`）・`docs/design.md`（`:8,:34,:57`）・`docs/qa-log.md`（v2 1周目 `:395,:420,:427`／2周目 `:654,:658,:663`）・`docs/review.md`（v2 `:243,:274,:285`）の冒頭3項目が欠落なく存在。`README.md` に必須3項目（ローカル起動 `:49-61`、テスト `:63-71`、物理対応ステージ再生成 `:73-102`、GitHub Pages 有効化 `:104-112`）が記載され、参照ファイル全件実在（`find` 確認済み）。 |
+| HG-05 | 完了条件の検証可能性 | 合格 | `docs/requirements.md` および `docs/design.md` に `AC-01`〜`AC-42`（各 42 件、重複・欠番なし）が定義され、`docs/qa-log.md` で全 42 件が個別判定済み（`grep -cE` で `42 / 42 / 42` 一致）。 |
+| HG-06 | 設計書・要件書との一致とスコープ外追加の禁止 | 合格 | スコープ外機能（`<canvas>`, `matter.js`, `box2d`, `planck`, `adsense`, `stripe` 課金［`style.css:939-946` の一致は装飾 CSS 変数 `--band-stripe` のみ］, `ranking`, `billing`, `gacha`）は 0 件。`js/geometry.js`・`js/physics.js` の公開関数定義が単一箇所のみ（二重実装 0 件）で生成・本体・テストから `import` 共用。`js/geometry.js`・`js/physics.js`・`js/logic.js` は DOM/時刻/`Math.random` 非依存（`DOM_AND_TIME_CLEAN`）。`style.css:114-118`（`[hidden] { display: none !important; }`）・`style.css:686`（`.plate-path { pointer-events: none; }`）・`style.css:1310-1317`（`prefers-reduced-motion: reduce` `!important`）・`index.html:7`（SVG data URI favicon）・`index.html:99-100`（初期バッジ空文字＋`hidden`）・`index.html:125`（`<svg role="group">`）を確認済み。 |
+| HG-07 | 報告内の数値的主張と実物の一致 | 合格 | `node --test tests/geometry.test.mjs tests/physics.test.mjs tests/logic.test.mjs tests/stages.test.mjs` 実測 **28 / 28 PASS**（fail 0, skipped 0, todo 0, `363.415667ms`）。※`tests/generator.test.mjs` は `os.tmpdir()` に一時フォルダを作成するため本判定では未実行とし、`docs/qa-log.md:454, 681-691` の **29 / 29 PASS** 証跡およびコード精読（37行）で確認。`wc -l`：`index.html` 351, `style.css` 1317, `js/geometry.js` 782, `js/physics.js` 943, `js/logic.js` 633, `js/main.js` 1611, `js/stages.js` 15215, `tools/generate-stages.mjs` 1043, `tests/geometry.test.mjs` 176, `tests/physics.test.mjs` 236, `tests/logic.test.mjs` 404, `tests/stages.test.mjs` 208, `tests/generator.test.mjs` 37, `README.md` 112（`docs/review.md:253-266` と完全一致）。全40ステージ統計・レイアウト／板形状／素材分布（下表）が `docs/qa-log.md:488-499`・`docs/review.md:383-384` と完全一致。 |
+| HG-08 | 検証網羅性（Coverage Gate）と証拠ベースの合否判定 | 合格 | `AC-01`〜`AC-42` 全 42 件のうち **41 件合格 / 不合格 0 件 / 工程待ち 1 件（AC-42：本判定後の承認済み `git push` で完了）**。設計 5.4 節の全帯閾値チェック **`THRESHOLD_FAILS: 0 / 40`**。隔離ヘッドレス Chrome 実測（`v2_qa_browser_report_r2.json`：`consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`, `externalRequests: []`）、`hitTest: 144/144 (100%)`、必須スクリーンショット全6枚（初期／記号ON／ぶら下がり／乗っかり／クリア／PC `1280×800`）の直接視覚確認済み。別途カバレッジ閾値指定なし。 |
+| HG-09 | 重大度ルールと最終判定の整合性 | 合格 | QA 2周目（最新）：Critical **0** / High **0** / Medium **0** / Low **4**（Bug v2-2〜v2-5 ／ Bug v2-1 [High] 解消済み）。Reviewer v2 1周目（最新）：必須 **0** / 任意 **8**（任意-v2-1〜v2-8）。確定運用ルールに基づき、Critical/High/Medium および必須指摘がゼロのため Low・任意残件を記録して自動承認とする。 |
+| HG-10 | 必須セキュリティ・コード衛生・公開禁止チェック | 合格 | `grep` スキャンでシークレット／認証情報／個人絶対パス（`/Users/`, `/Volumes/`, `gassy0514`）／TODO・FIXME／`console.log`・`console.debug`／危険 XSS 構文（`innerHTML`, `outerHTML`, `document.write`, `insertAdjacentHTML`, `eval`, `new Function`）／`fetch`・`XHR`・`WebSocket`・`EventSource`・`sendBeacon`・`@import`・`@font-face` すべて 0 件。`https?://` 一致は `index.html:7` SVG data URI、`js/main.js:20` `SVG_NS`、`README.md:61,112` 例示URLのみ。`js/main.js:112,131,147,200,267,1423` で `try` 保護確認。 |
+| HG-11 | ライセンス・出典表示の保持 | 合格 | `.agents/skills/frontend-design/LICENSE.txt`（Apache License 2.0、10,174 bytes）実在、`.agents/agents/references-gate-criteria.md:77,84` および `.agents/agents/approver.md:122` の出典・MIT License 表記が欠落・改変なく保持されていることを確認。 |
+| HG-12 | 差し戻し時の最小修正範囲の特定（差し戻し品質ゲート） | 対象外 | 差し戻し非発生（全適用ハードゲート合格）。 |
+
+### 実測確認済み：v2 全40ステージ統計（`js/stages.js` 読み取り専用実測）
+- `GENERATOR_META`: `seed=20261229`, `trials=25`, `band="all"`, `limit=null`, `totalTries=278`（時刻・経過時間不含）
+- 帯別分布（min / med / max）：
+
+| 帯 | 面数 | ネジ数 | 板数 | 色数 | 重なり深さ | 覆われ割合 | 初期箱入り率 | 素朴詰み率 | 空き穴中央値 | `pivotSwingCount` | `plateLandingCount` | `swingUncoverCount` | `chainDropCount` | レイアウト型 |
+|---|---:|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 帯1 (1-5) | 5 | 15 / 15 / 18 | 3 / 3 / 4 | 3 | 2 / 2 / 2 | 0.0667 / 0.1111 / 0.1333 | 0.6429 / 0.6923 / 0.7857 | 0 / 0 / 0 | 0 / 0 / 0 | 3 / 4 / 7 | 0 / 0 / 0 | 0 / 1 / 3 | 0 / 0 / 0 | `shelf_cascade`:2, `pendulum_gate`:2, `bars_weave`:1 |
+| 帯2 (6-15) | 10 | 21 / 27 / 27 | 5 / 5.5 / 6 | 4 | 2 / 2.5 / 3 | 0.1111 / 0.1574 / 0.3333 | 0.4444 / 0.5425 / 0.625 | 0 / 0 / 0.36 | 0 / 0 / 0 | 4 / 6 / 8 | 0 / 2 / 8 | 1 / 3 / 7 | 0 / 2 / 8 | `pendulum_gate`:4, `bars_weave`:3, `shelf_cascade`:3 |
+| 帯3 (16-25) | 10 | 30 / 33 / 36 | 6 / 6.5 / 7 | 5 | 2 / 3 / 4 | 0.1212 / 0.1972 / 0.303 | 0.3333 / 0.4243 / 0.5 | 0 / 0 / 0.12 | 0 / 0 / 0 | 6 / 8 / 10 | 0 / 2.5 / 6 | 1 / 3.5 / 9 | 0 / 2.5 / 6 | `bars_weave`:4, `shelf_cascade`:3, `pendulum_gate`:3 |
+| 帯4 (26-35) | 10 | 36 / 42 / 42 | 7 / 8 / 9 | 6 | 3 / 3 / 4 | 0.1538 / 0.2216 / 0.3333 | 0.3125 / 0.3769 / 0.5862 | 0.04 / 0.12 / 0.6 | 0 / 1 / 2 | 6 / 10 / 12 | 1 / 2 / 6 | 3 / 7 / 12 | 1 / 2 / 6 | `shelf_cascade`:4, `pendulum_gate`:3, `bars_weave`:3 |
+| 帯5 (36-40) | 5 | 45 / 45 / 45 | 9 / 10 / 10 | 7 | 3 / 3 / 4 | 0.2 / 0.2222 / 0.3778 | 0.25 / 0.2778 / 0.4286 | 0.04 / 0.08 / 0.2 | 0 / 1 / 3 | 6 / 11 / 16 | 2 / 7 / 13 | 4 / 5 / 11 | 2 / 7 / 13 | `pendulum_gate`:2, `bars_weave`:2, `shelf_cascade`:1 |
+
+- 全体集計：`THRESHOLD_FAILS: 0`、レイアウト型 `{"shelf_cascade":13,"pendulum_gate":14,"bars_weave":13}`、板形状 `{"bar":142,"roundedRect":79,"lShape":45}`（`NON_BAR_ROT: 0`）、素材 `{"lightWood":58,"metal":57,"darkWood":53,"midWood":52,"slate":46}`、連鎖落下あり `31 / 40` 面。
+
+### エスカレーション条件（ES-01〜ES-08）確認
+- 該当有無: **なし**（停止不要。承認済み ES-01 は本判定通過後に指揮者が実行）
+  - **ES-01（不可逆操作・外部影響）**: 再コミット＆`git push` は `docs/brief.md:264-267`（改訂依頼 v2）にてユーザー明示承認済み。本判定時点では未実行（`HEAD b434f62`, `origin/main 704696e`）で、approver 自身は実行せず、本判定通過後に指揮者が `git push origin main` を実行する。未依頼の履歴改変・新規リポジトリ作成・GitHub Pages 設定変更等は対象外・未実行。
+  - **ES-02（破壊的操作・無承認削除）**: 該当なし（`git diff --diff-filter=D --name-only 704696e..HEAD` 空、削除 0 件）。
+  - **ES-03（差し戻し上限・3周目突入）**: 該当なし（v2 ゲート1: 1周目承認、v2 ゲート2: 2周目承認、v2 QA: 2周目合格、v2 レビュー: 1周目承認、v2 完了前判定: 1周目）。3周目突入なし。
+  - **ES-04（コンフリクト・ファイル間矛盾）**: 該当なし（Git コンフリクトなし、成果物間の仕様矛盾なし）。
+  - **ES-05（未決事項残存・要件ギャップ）**: 該当なし（完了前判定をブロックする未決事項 0 件）。
+  - **ES-06（重大な仕様・スコープ・外部契約変更）**: 改訂依頼 v2 は `docs/brief.md:264-270` でユーザー明示承認済み。未承認の追加変更・外部 API 契約変更なし。
+  - **ES-07（Critical 不具合・認証/認可/PII/CORS 変更）**: 該当なし（Critical 0 件、外部 API・認証・個人情報なし、`localStorage` のみ）。
+  - **ES-08（境界逸脱）**: 該当なし（すべての参照・読み取り専用コマンドは `/Volumes/RHSSD/02_開発/neji` 内、一時ファイル未作成）。
+
+### 自動承認条件（AA-01〜AA-05）確認
+- **AA-01**: 満たす（適用ハードゲート HG-01〜HG-11 全件合格、HG-12 対象外）。
+- **AA-02**: 満たす（停止を要する ES-01〜ES-08 該当ゼロ。承認済み `git push` は指揮者側で本判定通過後に実施）。
+- **AA-03**: 満たす（作成・修正者と独立した判定。`docs/gate-log.md` 末尾追記および読み取り専用コマンドのみ実施）。
+- **AA-04**: 満たす（確定基準外の主観・好み・スタイル指摘を理由に差し戻していない）。
+- **AA-05**: 満たす（既存記録573行を一切削除・改変せず、本記録を `docs/gate-log.md` 末尾へ追記記録済み）。
+
+### 引き継ぎ・申し送り（自動承認時）
+- **非ブロック残件（QA Low 4件）**:
+  - **Bug v2-2**（Low）：クリアモーダル獲得星アイコン（`#FFD24C`）vs アイボリー背景（`#FFF8E7`）＝ `1.36:1`
+  - **Bug v2-3**（Low）：進捗バー 1%〜54% 中間域の白文字 vs シアン塗り（`#22D3EE`）＝ `1.81:1`（`text-shadow` 補助あり、`>= 55%` は `9.02:1`）
+  - **Bug v2-4**（Low）：参考幅 `360×740` での最小ネジタップ領域 `39.60px`（主保証幅 `390×844` は `44.98px`、PC `1280×800` は `67.66px` で合格）
+  - **Bug v2-5**（Low）：中心点は上板外だが視覚円の一部が隣接上板とわずかに重なる箇所（`.plate-path { pointer-events: none; }` かつ `hitTest 144/144 (100%)` で操作影響なし）
+- **非ブロック残件（Reviewer 任意 8件）**:
+  - **任意-v2-1**：`js/physics.js:574-590` の `wakeDependents` 1段伝播（2段積み再着地エッジケース。同梱40面・800回ランダムプレイアウトでは発生0件 `realFloatingHits: 0`）
+  - **任意-v2-2**：`js/main.js:1181-1197, 1585-1588` モーダル内 `Tab` フォーカストラップおよび一覧戻り時フォーカス復元（`docs/design.md:352` vs `:767` 微整合）
+  - **任意-v2-3**：`js/main.js:1014-1036` `spawnParticles` への `finished` 完了ガード追加
+  - **任意-v2-4**：`js/main.js:966, 1129` `querySelector` セレクタ補間の防御的エスケープ（`CSS.escape` 等）
+  - **任意-v2-5**：`js/geometry.js:488-543` の `ownerZ` 解決重複整理と `tools/generate-stages.mjs:183,193,199,209,223` の CLI 空白引数ガード
+  - **任意-v2-6**：`tests/geometry.test.mjs:129-130` 異なる形状の `massProps` を渡す意図の整理
+  - **任意-v2-7**：UI 視認性・極小端末タップ領域の微調整候補（QA Bug v2-2〜v2-5 整合）
+  - **任意-v2-8**：`js/main.js:1481-1485, 1593` アニメ再生中の記号切替時1フレーム再描画ちらつき防止
+- **承認済み不可逆操作の引き継ぎ（ES-01）**:
+  - 本判定通過後、指揮者が `docs/gate-log.md` 記録を含むコミットおよび `git push origin main` を実行する（`docs/brief.md:264-267` でユーザー明示承認済み）。未依頼の履歴改変・新規リポジトリ作成・GitHub Pages 設定変更等は引き続き実行しない。
