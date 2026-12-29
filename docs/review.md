@@ -396,3 +396,167 @@
 - `grep` 純粋モジュール隔離（`js/geometry.js`, `js/physics.js`, `js/logic.js`）: `DOM_AND_TIME_CLEAN`
 - 読み取り専用 Node 全40面物理＋全手 Undo 検証: `{"totalSteps":1290,"badPoseCount":0,"freeStateCount":0,"asymIgnoreCount":0,"undoMismatchCount":0}`
 - 読み取り専用 Node 浮遊プレート検証（解順40面＋ランダム各20回）: `realFloatingHits: 0`
+
+---
+
+# コードレビュー結果 — ねじはずし工房（v3 UX 改善 / 工程5：レビュー 1周目）
+
+## 前提
+
+### 読込済み入力ファイル（列挙・全文確認済み）
+すべて `/Volumes/RHSSD/02_開発/neji` 内のファイルを作業開始前に列挙・全文確認した。
+- `.agents/agents/reviewer.md`
+- `docs/design.md`（v3 承認済み・920行）
+- `docs/requirements.md`（v3 承認済み・449行、AC-01〜AC-42）
+- `docs/brief.md`（正本・277行、末尾「改訂依頼 v3（2026-12-29）」272〜277行含む）
+- `docs/qa-log.md`（v3 QA 1周目含む・939行）
+- `docs/review.md`（既存 v1/v2 レビュー記録・398行）
+- 差分確認対象（`git diff 218ee10..HEAD -- ':!docs'`、変更4ファイル）：
+  - `index.html`（351行、2行変更）
+  - `style.css`（1,319行、14行変更）
+  - `js/main.js`（1,910行、535行変更）
+  - `README.md`（113行、5行変更）
+
+### 検証対象・制約
+- 対象コミット：`b4391f2`（`HEAD -> main`、`origin/main` `218ee10` より ahead 7 / ローカルコミット停止・未 push、レビュー開始前作業ツリークリーン）。
+- 使用コマンド：`git status`, `git log`, `git diff`, `grep`, `ls`, `node --test`（一時ファイル不使用の4ファイル：`tests/geometry.test.mjs`, `tests/physics.test.mjs`, `tests/logic.test.mjs`, `tests/stages.test.mjs`）。
+- `/tmp` を含む一切の一時ファイルを作成していない（`tests/generator.test.mjs` は `os.tmpdir()` を使用するため本レビューでは未実行、`docs/qa-log.md:766, 777` の `29 / 29 PASS` 証跡で補完確認）。
+- 単一ライター原則に従い、既存 v1/v2 レビュー記録（1〜398行）を保持したまま `docs/review.md` 末尾への追記のみ実施。ソースコード・他役成果物は未編集。
+
+## 決めたこと
+
+- **総合判定**: **要修正**
+- **判定理由**:
+  1. v3 改訂の主軸である覆われネジ完全非表示（`#layer-ghosts`/`.screw-ghost` 廃止・DOM 非生成）、非ブロッキング独立落下（`#layer-falling` 分離・視覚専用クローン）、`isAnimating` 廃止と `animGen` トークン導入、飛翔×非落下物理の同時並行開始、RAF 進捗 `p` の `[0, 1]` クランプ＆`applyFrame` ガード、全 `finished` 二重実行防止、`finally` ガード、セキュリティ・衛生・アクセシビリティ・不変範囲維持はすべて良好に実装されている。
+  2. 一方で、**`cancelAllAnimationsAndFx()`（`js/main.js:1347-1360`）および `showStageSelectView()`（`js/main.js:1875-1882`）において、`docs/design.md:771-772` が明記している `flushPendingAnimation()` 相当の `viewState` 確定同期・再描画が欠落している**。このため、演出中（特に `screwToBox` / `screwToBuffer` の飛翔 `300ms` 中や物理フレーム再生中）にステージ選択を開いて「プレイへ戻る」と、`gameState` と `viewState` が乖離したまま古い盤面・箱数・空き穴・未露出状態が表示され続ける（クリア／詰み確定タップ直後の離脱時はモーダル非表示＋操作不能状態になる）。
+  3. 上記は明確な設計書不一致かつ実操作で再現する状態不整合バグ（最小2行で修正可能）であるため、独立レビュワーとして **必須指摘 1 件** と判定し、差し戻しとする。
+- **任意指摘**: v3 新規 4 件（＋v2 継続 4 系統の参照整理、非ブロック）。
+
+## 決めていないこと（未決事項）
+
+- **クリア／詰み確定タップ直後にステージ選択へ遷移→「プレイへ戻る」した場合の期待挙動**：`viewState` 同期（必須-1）後も、キャンセル時に `updateClearRecord` / モーダル表示を抑止している設計上、「プレイへ戻る」時は最終盤面（`remaining: 0`・戻す／やり直す操作可能・モーダルなし）となる。必要であれば `showPlayView()` でのモーダル再提示要否を設計者／人間に確認する（必須-1 は `viewState` 同期のみでも解消可）。
+- **任意指摘（任意-v3-1〜任意-v3-4 および v2 継続残件）の採否**：非ブロック残件として人間判断に委ねる。
+- **ES-01（`git push` 可否）**：v3 改訂依頼には `git push` の明示指示がないため、修正・完了前判定通過後もローカルコミットのみで停止し、ユーザー承認を待つ。
+
+## サマリー（v3 レビュー 1周目）
+
+- レビュー周回数: **1 周目**（v3 UX 改善）
+- 必須指摘件数: **1 件** / 任意指摘件数: **4 件**（新規。v2 継続任意残件は別途参照記載）
+- 概要: 変更は設計どおり `index.html`, `style.css`, `js/main.js`, `README.md` の4ファイルに限定され、コア・ステージ・テスト一式は無変更で `node --test`（非 tmp 4スイート）28 / 28 PASS を確認した。セキュリティ・XSS・外部通信・個人パス・ライセンス保持・アクセシビリティ（`prefers-reduced-motion: reduce !important`, `.plate-path { pointer-events: none; }`, `[hidden] { display: none !important; }`）および非ブロッキング演出の `finished` ガード／RAF `p` クランプはいずれも高水準である。唯一の完了ブロック課題は、`showStageSelectView()` / `cancelAllAnimationsAndFx()` が `viewState` を `gameState` へ確定同期・再描画しない設計逸脱（必須-1）である。
+
+---
+
+## 必須指摘（修正必須）
+
+### 必須-v3-1: `showStageSelectView()` / `cancelAllAnimationsAndFx()` に `viewState` の確定同期・再描画が欠落している
+- **場所**: `js/main.js:1347-1360`, `js/main.js:1875-1887`（設計根拠：`docs/design.md:771-772`）
+- **観点**: Architecture / 設計・要件一致（AC-35：演出中のステージ選択即時応答と状態整合性）
+- **深刻度参考**: Medium（Should Fix：演出中離脱→復帰で `gameState` と `viewState` が恒久的に乖離）
+- **根拠・問題点**:
+  - `docs/design.md:771-772` では、`cancelAllAnimationsAndFx()`（Undo / やり直し / ステージ選択 / ステージロード時）の仕様として以下を明記している：
+    > 「`flushPendingAnimation()` の内容に加え、`activeFallingCleanups` と `activeFxCleanups` の全クリーンアップ関数を実行し、`dom.layerFalling.textContent = ""`・`dom.layerFx.textContent = ""` で過渡演出を即時全クリアする。」
+  - しかし実装の `cancelAllAnimationsAndFx()`（`js/main.js:1347-1360`）は `animGen += 1`、ボックス演出フラグ・`activeSequence` リセット、クリーンアップ実行、両レイヤー消去のみを行い、`viewState = cloneDisplayState(gameState); renderAll();` を実行していない。
+  - `handleUndo()`（`:1748-1750`）・`handleRestart()`（`:1760-1762`）・`loadStage()`（`:1803-1808`）は直後に `gameState` と `viewState` を差し替えて `renderAll()` を呼ぶため問題にならないが、`showStageSelectView()`（`:1875-1882`）は `viewState` 同期と `renderAll()` を呼ばず、`showPlayView()`（`:1884-1887`）も `hidden` 切替のみを行う。
+  - 一方 `playEventSequence()` は `gen !== animGen` で途中脱出し、`handleScrewTap()` の `finally`（`:1726-1732`）も `gen === animGen` が偽のためスキップされる。
+- **影響**:
+  - 再現手順：①ネジをタップ（`screwToBox` / `screwToBuffer` / `plateSwing` / 箱完成・連鎖が発生）→ ②演出完了前（例：`300ms` 以内）に「ステージ選択（`<`）」ボタンを押下 → ③「プレイへ戻る」ボタンを押下。
+  - 結果：次の操作を行うまで、`viewState` が演出途中の古い状態（例：箱カウントが1本少ない、空き穴のネジが未反映、ぶら下がり前の板ポーズで露出済みネジが非表示、箱完成途中の空箱、`comboCount` / `lastPhysicsTag` が古い等）のまま表示され続け、`gameState` と画面表示が不一致になる。
+  - また、最終ネジ（`clear`）または詰み（`deadlock`）タップの直後 `300ms` 以内にステージ選択へ離脱した場合、`updateClearRecord` やモーダル表示がキャンセルされる点は意図通りだが、「プレイへ戻る」とモーダルなしで `status !== "playing"` の盤面だけが残る（`戻す` / `やり直す` は有効）。
+- **必要な修正**:
+  - `showStageSelectView()`（`js/main.js:1875-1882`）にて、`cancelAllAnimationsAndFx()` の直後に `viewState` を `gameState` へ確定同期して再描画する（`handleUndo` / `handleRestart` / `loadStage` での不要な二重描画を避ける最小修正）：
+    ```js
+    function showStageSelectView() {
+      cancelAllAnimationsAndFx();
+      viewState = cloneDisplayState(gameState);
+      renderAll();
+      closeModals();
+      renderStageGrid();
+      dom.playView.hidden = true;
+      dom.stageSelectView.hidden = false;
+      dom.btnBackPlay.focus();
+    }
+    ```
+  - 代替として、`docs/design.md:771-772` との文面完全一致を取るなら `cancelAllAnimationsAndFx(syncView = false)` のようにオプション化し、`showStageSelectView()` から `cancelAllAnimationsAndFx(true)` を呼んでもよい。また、クリア／詰み後の途中離脱→「プレイへ戻る」時のモーダル表示有無については未決事項欄のとおり整理する。
+
+---
+
+## 任意指摘（改善提案・任意）
+
+### 任意-v3-1: `physicsPromise.then` で開始した新規露出ネジの `.is-revealed` 出現アニメが `finally` の `renderAll()` で途中切断される
+- **場所**: `js/main.js:921-922`, `js/main.js:931`, `js/main.js:1490-1498`, `js/main.js:1726-1732`
+- **観点**: UX / パフォーマンス
+- **提案内容**: `startNonFallPhysics` の `.then()` が `renderAll()` を呼ぶと新規露出ネジに `.is-revealed`（`160ms` の `screw-reveal` アニメ）が付与され、`prevVisibleScrewIds` へ登録される。直後に飛翔完了→`finally` の `renderAll()` が走ると（例：`dPhysics = 260ms < dFly = 300ms` なら `40ms` 後、`dPhysics > dFly` なら直後のマイクロタスクで）、`prevVisibleScrewIds` に既登録のため DOM が `.is-revealed` なしで再生成され、出現アニメが途中切断される。操作性・視認性（opacity:1/scale:1 確定）に実害はないが、将来改善で `finally` 時の板再描画をスキップ（未変更時）するか、`revealedAt` タイムスタンプ等でクラスを維持すると `160ms` 出現演出が滑らかに完走する。
+
+### 任意-v3-2: `waitMs()` のタイマーおよび `animatePhysicsFrames()` の RAF / タイマーがキャンセル集合へ未登録
+- **場所**: `js/main.js:282-286`, `js/main.js:1260-1336`, `js/main.js:1347-1360`
+- **観点**: Performance / コード一貫性
+- **提案内容**: `spawnFallingPlateAnim`・`spawnFlyingScrewFx`・`spawnParticles`・`spawnPopup` はすべて `activeFallingCleanups` / `activeFxCleanups` に登録されキャンセル時に即時停止するが、`animatePhysicsFrames`（最大 `576ms + 80ms`）と `waitMs`（最大 `300ms`）のタイマーは未登録である。いずれも `gen !== animGen` ガードにより誤動作・メモリリークは起きず短時間で自己消滅するため問題はないが、将来的にキャンセル処理を統合すると即座にタイマーも停止でき一貫性が高まる。
+
+### 任意-v3-3: `handleUndo()` の `undo(gameState)` が `null` を返した際の防御順序
+- **場所**: `js/main.js:1736-1743`
+- **観点**: Architecture（防御的コーディング）
+- **提案内容**: 通常は `gameState.history.length === 0` のときボタンが `disabled` かつ `activeSequence === false` であるため到達しないが、将来プログラム呼び出しされた場合に `cancelAllAnimationsAndFx()` だけ先行実行して `return` しないよう、冒頭で `if (gameState.history.length === 0)` を判定する（または `cancelAllAnimationsAndFx()` の前に `const previous = undo(gameState);` を評価する）とより堅牢になる。
+
+### 任意-v3-4: `README.md:5` の見出し表記 `## 特徴（v2）` の更新（QA `Bug v3-1` 整合）
+- **場所**: `README.md:5`（関連：`README.md:12-13, 39`）
+- **観点**: 設計・事実一致（ドキュメント整備）
+- **提案内容**: 本文12〜13行目および39行目には v3 変更内容（覆われたネジ完全非表示・落下中即タップ可）が反映済みだが、見出しのみ `## 特徴（v2）` のまま残っている。`## 特徴` または `## 特徴（v3）` に合わせると一貫性が整う。
+
+> **v2 継続の任意指摘（非ブロック・変更なし）**：`任意-v2-1`（`js/physics.js` `wakeDependents` 多段伝播）、`任意-v2-2`（モーダル `Tab` フォーカストラップ／一覧戻りフォーカス復元）、`任意-v2-4`（`js/main.js:965, 1273` `querySelector` の `CSS.escape` 防御）、`任意-v2-5`（`js/geometry.js` `ownerZ` 解決重複・CLI 空白引数）、`任意-v2-6`（`tests/geometry.test.mjs:129-130` コメント整理）、`任意-v2-7`（QA `Bug v2-2`〜`v2-5` 視覚・極小幅微調整）、`任意-v2-8`（演出中記号切替の1フレームちらつき）。※なお v2 の `任意-v2-3`（`spawnParticles` の `finished` ガード欠如）は **v3 で解消済み**（`js/main.js:1015-1035`）。
+
+---
+
+## 重点観点別レビュー所見（指摘なしの観点を含む）
+
+1. **設計一致（v3 コア構造）**:
+   - `#layer-ghosts` / `layerGhosts` / `.screw-ghost` / `isAnimating` の全廃止を `grep` 0 hits で確認。
+   - `#layer-falling`（`index.html:234`：`#layer-plates` 直後・`#layer-hinges` 直前、`pointer-events="none"`、`style.css:700` `.falling-layer { pointer-events: none; }`）を確認。
+   - `renderBoard()`（`js/main.js:917-919`）で `isScrewCovered === true` のネジはノード生成自体をスキップし、`aria-label`・記号・色の事前漏洩ゼロを確認。
+   - `spawnFallingPlateAnim`（`js/main.js:1084-1184`）は視覚専用クローン（ネジ要素・`role="button"`・`data-screw-id`・イベントリスナーなし）のみを生成。
+   - 飛翔×非落下物理の同時並行開始（`js/main.js:1557-1560, 1586-1589`）、同一ネジ連打ガード（`:1698`）、確定後追加入力ガード（`:1695`）を確認。
+   - 不一致箇所のみ **必須-v3-1**（`showStageSelectView` / `cancelAllAnimationsAndFx` の `viewState` 同期欠落）に計上。
+2. **非ブロッキング並行演出・競合・リーク**:
+   - `spawnParticles`（`:1015-1052`）・`spawnPopup`（`:1067-1081`）・`spawnFallingPlateAnim`（`:1125-1183`）・`spawnFlyingScrewFx`（`:1201-1256`）・`animatePhysicsFrames`（`:1295-1335`）すべてに `finished` 二重実行防止ガード・`cancelAnimationFrame`/`clearTimeout` 解除・安全タイムアウト（バックグラウンドタブ対策）を確認。
+   - 4箇所の RAF すべてで進捗 `p` を `Math.max(0, Math.min(1, ...))` にクランプ（`:1036, 1171, 1224, 1323`）し、`applyFrame` に `if (!frame || !frame.poses) return;` ガード（`:1265`）を確認。
+   - `activeFallingCleanups` / `activeFxCleanups` のイテレーションは `Array.from(...)` で安全コピー（`:1352, 1355`）。
+   - `playEventSequence` の全 `await` 直後に `if (gen !== animGen) return;` があり、キャンセル時の遅延クリア／詰みモーダル表示および `updateClearRecord`（`:1671`）実行は完全に防止される。`handleScrewTap` の `finally` にも `if (gen === animGen)` ガード（`:1726`）あり。
+   - 軽微改善のみ任意-v3-1〜v3-3 に記載。
+3. **セキュリティ・コード衛生**: **指摘なし**（下記チェックリスト全件 PASS）。
+4. **アクセシビリティ**: **指摘なし**（`prefers-reduced-motion: reduce` 4宣言 `!important`［`style.css:1312-1319`］、JS `isReducedMotion()` による落下クローン・出現アニメ・パーティクル・ポップアップ省略、`.plate-path { pointer-events: none; }`［`style.css:686`］、`.falling-layer` / `.fx-layer` `pointer-events: none`［`style.css:700-701`］、`[hidden] { display: none !important; }`［`style.css:114-118`］、`.screw-hit` を `.screw-visual` の兄弟に配置して出現アニメ初フレームから即タップ可能を確認）。
+5. **テスト品質・不変範囲**: **指摘なし**（変更は4ファイルのみ、`js/physics.js` / `js/geometry.js` / `js/logic.js` / `js/stages.js` / `tools/generate-stages.mjs` / `tests/*` は完全無変更。`node --test` 非 tmp 4ファイル **28 / 28 PASS**［`401.031ms`］、`AC-04` の防御的 `blocked (covered)` ガード・`AC-11` 動的覆い判定・全40ステージ検証もすべて維持）。
+
+---
+
+## セキュリティ確認結果（v3）
+
+- **シークレット露出チェック**: **PASS**（`API_KEY` / `SECRET` / `PASSWORD` / `TOKEN` / `PRIVATE KEY` 該当 0 件）
+- **外部通信・外部素材・CDN なし**: **PASS**（`fetch` / `XMLHttpRequest` / `WebSocket` / `EventSource` / `sendBeacon` / `@import` / `@font-face` / `<canvas` / 外部物理エンジン すべて 0 件。`http(s)://` は `index.html:7` SVG data URI、`js/main.js:20` `SVG_NS`、`README.md:62, 113` 例示 URL のみ）
+- **XSS 対策・コード衛生**: **PASS**（`innerHTML` / `outerHTML` / `document.write` / `insertAdjacentHTML` / `eval` / `new Function` / `TODO` / `FIXME` / `console.log` / `console.debug` すべて 0 件。`js/main.js` は `textContent` / `createElementNS` / `setAttribute` で安全描画）
+- **入力検証**: **PASS**（`js/main.js:70-139` の `sanitizeSave` / `try/catch`・メモリフォールバック維持）
+- **公開禁止情報・個人パス混入なし**: **PASS**（`/Users/`, `/Volumes/`, `gassy0514` 等 0 件）
+- **依存パッケージ脆弱性**: **PASS**（外部依存パッケージ 0 件）
+- **ライセンス・出典表示の保持**: **PASS**（`.agents/skills/frontend-design/LICENSE.txt`［`10,174` bytes］の実在を確認）
+- **認証・認可 / CORS / CSP / SQLi**: **N/A**（バックエンド・DB・アカウント機能なし）
+
+---
+
+## 設計・要件・事実一致チェック結果（v3）
+
+- [x] 変更範囲が `index.html`, `style.css`, `js/main.js`, `README.md` の4ファイルに限定され、v3 不変ファイル無変更
+- [x] `#layer-ghosts` / `.screw-ghost` / `isAnimating` 完全廃止（`grep` 0 hits）および `#layer-falling` 新設
+- [x] 覆われたネジ（`isScrewCovered === true`）の DOM 非生成・`aria-label`/記号/色の事前漏洩ゼロ
+- [x] 飛翔×非落下物理の同時並行開始・RAF 進捗 `p` `[0, 1]` クランプ・`applyFrame` ガード・`finished` 二重実行防止・`finally` ガード・キャンセル時の遅延モーダル/記録更新防止
+- [x] `prefers-reduced-motion: reduce !important`・`.plate-path { pointer-events: none; }`・`[hidden] { display: none !important; }`
+- [x] `docs/brief.md` 改訂依頼 v3 の事実と一致・ローカルコミット停止（`ahead 7` / 未 push）・公開禁止情報混入なし
+- [ ] **未達（必須-v3-1）**: `showStageSelectView()` / `cancelAllAnimationsAndFx()` における `viewState` の確定同期・再描画（`docs/design.md:771-772`）
+
+---
+
+## 検証コマンド・参考ログ要約（v3）
+
+- `git status -sb`: `## main...origin/main [ahead 7]`（レビュー開始前クリーン）
+- `git diff --stat 218ee10..HEAD -- ':!docs'`: `README.md | 5 +-`, `index.html | 2 +-`, `js/main.js | 535 ++++++++++---`, `style.css | 14 +-`（4 files changed, 429 insertions, 127 deletions）
+- 旧シンボル不在 `grep`: 0 hits
+- セキュリティ・衛生・個人パス `grep`: 0 hits
+- `node --test tests/geometry.test.mjs tests/physics.test.mjs tests/logic.test.mjs tests/stages.test.mjs`: `tests 28 / pass 28 / fail 0 / duration_ms 401.031`
+- ライセンスファイル確認: `.agents/skills/frontend-design/LICENSE.txt` (`10174` bytes)
