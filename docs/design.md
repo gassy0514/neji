@@ -1,9 +1,10 @@
-# 設計書 — ねじはずし工房（v2）
+# 設計書 — ねじはずし工房（v3）
 
 > 工程2（設計改訂）の成果物。工程3（実装）・工程4（検証）・工程5（レビュー）の唯一の設計正本とする。
 > **改訂履歴**：
 > - v1（2026-12-27）：初回設計（物理演算なし・作業台ブルーグレー簡素 UI・AC-01〜AC-34）
-> - **v2（2026-12-29）**：承認済み `docs/requirements.md`（v2）に基づく全面改訂（決定論的2D剛体物理モジュール `js/physics.js`、動的覆い判定、完全 Undo、広告ゲーム風・情報量多めのリッチ UI 刷新、物理対応3系統レイアウト＆インメモリ実測閾値、AC-01〜AC-42 完全展開、v1 残件 Bug 5 解消）
+> - v2（2026-12-29）：承認済み `docs/requirements.md`（v2）に基づく全面改訂（決定論的2D剛体物理モジュール `js/physics.js`、動的覆い判定、完全 Undo、広告ゲーム風・情報量多めのリッチ UI 刷新、物理対応3系統レイアウト＆インメモリ実測閾値、AC-01〜AC-42 完全展開、v1 残件 Bug 5 解消）
+> - **v3（2026-12-29）**：承認済み `docs/requirements.md`（v3）に基づく UX 改善改訂（覆われたネジの半透明ゴースト表示廃止・DOM 非生成による完全非表示化、全面入力ロック廃止・`#layer-falling` 独立背景落下＋`animGen` トークン＆`flushPendingAnimation()` による演出中の次ネジ即タップ対応、AC-04/11/28/29/35/37/39/42 同期、`git push` 未承認によるローカルコミット停止）
 
 ## 前提
 
@@ -12,18 +13,22 @@
 - `.agents/agents/architect.md`
 - `.agents/skills/frontend-design/SKILL.md`
 - `.agents/skills/multi-agent-development/SKILL.md`
-- `docs/requirements.md`（v2 承認済み・430行）
-- `docs/brief.md`（依頼ブリーフ正本・270行、末尾「改訂依頼 v2（2026-12-29）」）
-- `docs/gate-log.md`（v1 全記録＋v2 ゲート1自動承認記録・410行）
-- `docs/design.md`（v1 現行版・755行）
-- 参照（読み取り専用）：`js/geometry.js`（先頭120行）、`js/logic.js`（先頭120行）、`tools/generate-stages.mjs`（210〜390行）
+- `docs/requirements.md`（v3 承認済み・449行）
+- `docs/brief.md`（依頼ブリーフ正本・277行、末尾「改訂依頼 v3（2026-12-29）」272〜277行目）
+- `docs/gate-log.md`（v1〜v2 全記録＋v3 ゲート1自動承認記録・734行）
+- `docs/design.md`（v2 現行版・860行）
+- 参照（読み取り専用・現行実装照合）：`index.html`（100〜170, 215〜260行 / 全351行）、`style.css`（650〜1317行 / 全1,317行）、`js/main.js`（1〜110, 290〜520, 680〜1611行 / 全1,611行）
 
-### 確定済み前提（`docs/requirements.md` v2・`docs/brief.md` より）
+### 確定済み前提（`docs/requirements.md` v3・`docs/brief.md` より）
 - 正式タイトル：**「ねじはずし工房」**。既存ゲームの名称・見た目をコピーしないオリジナル作品。
 - ユーザー明示指定（最優先）：
-  1. **広告ゲーム風・情報量多めのリッチ UI**（安っぽくて情報量が多く、枠・ボタン・箱・盤面が無駄にリッチなモバイル広告ゲーム風。実広告・課金・ガチャ等は導入しない）。
-  2. **板の重力・物理挙動導入**（残り1本でそのネジを支点に回転・ぶら下がり、残り0本で SVG `+y`＝数学 `-y` 方向へ落下、下方の初期非重複プレートへの乗っかり・連鎖落下・盤面外消失）。
-  3. **物理挙動考慮の40ステージ再生成**および完了前判定通過後の再コミット＆`git push`（ES-01 ユーザー明示承認済み）。
+  1. **広告ゲーム風・情報量多めのリッチ UI**（v2 継続：枠・ボタン・箱・盤面が無駄にリッチなモバイル広告ゲーム風。実広告・課金・ガチャ等は導入しない）。
+  2. **板の重力・物理挙動**（v2 継続：残り1本でそのネジを支点に回転・ぶら下がり、残り0本で SVG `+y`＝数学 `-y` 方向へ落下、下方の初期非重複プレートへの乗っかり・連鎖落下・盤面外消失）。
+  3. **v3 UX 改善2点（`docs/brief.md:272-277`・ES-06 承認）**：
+     - 落下・演出中の操作待ち解消（全面入力ロック廃止・落下離脱プレート下の露出ネジを即座にタップ可能にし、演出中の別ネジタップにも破綻なく即応答する）。
+     - 覆われたネジの完全非表示化（半透明ゴースト表示を廃止し、プレートを外して露出するまで隠れたネジがわからないようにする）。
+- **v3 不変範囲**：`js/physics.js`（943行）・`js/stages.js`（15,215行：既存40ステージ同梱データ）・`tools/generate-stages.mjs`（1,043行）のコア仕様・データは変更しない（ステージ再生成不要）。また `js/geometry.js`（782行）および `js/logic.js`（633行、防御的 `blocked` ガード含む）のコア仕様も維持する。
+- **v3 ES-01 注意（`git push` 未承認）**：改訂依頼 v3 には `git push` の明示指示が含まれていない（v2 での承認は v2 完了時点で消化済み）。**v3 完了前判定通過後はローカルコミットのみで停止し、`git push` の可否をユーザーへ確認する**。
 - 技術構成：vanilla HTML / CSS / JS（ES Modules）のみ。ビルド工程・フレームワーク・外部素材・CDN・外部フォント・外部音源・Canvas・**外部物理エンジンライブラリ**・実行時ランダム生成なし。
 - 描画は SVG（インライン Lucide SVG 含む）、効果音は WebAudio 合成、データ保存は `localStorage` のみ（`try/catch` 保護＋メモリフォールバック）。外部 API・個人情報収集なし。
 - 単一モジュール共用：幾何・動的覆い判定は **`js/geometry.js`**、2D剛体物理は **`js/physics.js`** に単一実装し、生成スクリプト・ゲーム本体・自動テストで共用する（二重実装禁止）。
@@ -33,13 +38,17 @@
 
 ## 決めたこと
 
-`docs/requirements.md:64-80` の設計委任14項目、ゲート1（v2）申し送り事項、および v1 設計残件（Bug 5 等）を、以下の通り客観的な数値・規則としてすべて確定した。
+`docs/requirements.md:76-89` の設計委任14項目（特に v3 新規項目5：非ブロッキング演出・確定同期・覆われネジ非表示制御、および項目1からのゴースト削除）、ゲート1（v3）申し送り事項、および v2 までの確定済み不変仕様を、以下の通り客観的な数値・規則としてすべて確定した。
 
-1. **新リッチカラーパレット HEX 値と WCAG コントラスト比**：`frontend-design` の「ブリーフの明示指定は常に優先」規定に基づき、AI 定番ルック（クリーム＋テラコッタ、黒＋蛍光1点）を避けたオリジナル「**ロイヤルコバルト工房・ゴールド真鍮リッチテーマ**」（名前付きベース6色＋3Dキャンディボタン・状態バッジ・板素材5色・色覚多様性配慮7色ネジ）を確定。`node -e` 実測で **全53ペア FAIL=0（通常文字／記号最低 `4.95:1`、UI・境界最低 `3.68:1`）**（1.2節）。
-2. **リッチ UI 装飾要素と1画面無スクロール収まり**：3D ベベル・艶グラデーション・ゴールド真鍮二重枠・コーナーリベット（`pointer-events: none`）・ステージリボン＆エンブレム・進捗バー・リアルタイム星予報ゲージ・コンボ／物理状態バッジ（`SWING`/`DROP`/`REST`/`FALL`/`COMBO`）・光沢ドームネジ＋空きネジ穴・支点ヒンジリング・パーティクル／ポップアップ演出を設計。`390×844` 実測予算 **`804px <= 844px`（余裕 `40px`）**、`viewBox="0 0 360 450"` 内側 `368×462px` で最小タップ領域 **`44.98px × 44.98px >= 44px`**（1.2節）。
-3. **2D 剛体物理パラメータ（`js/physics.js`）**：固定タイムステップ `PHYSICS_DT = 1 / 60` 秒、重力加速度 `GRAVITY = 980` px/s²（SVG `+y` 方向＝画面下）、密度 `PLATE_DENSITY = 0.001`、振り子角減衰 `HANG_ANGULAR_DAMPING = 0.90`、並進減衰 `FREE_LINEAR_DAMPING_X = 0.992` / `FREE_LINEAR_DAMPING_Y = 0.994`、落下角減衰 `FREE_ANGULAR_DAMPING = 0.96`、速度クランプ `MAX_LINEAR_SPEED_X = 600`、`MAX_LINEAR_SPEED_Y = 900`、`MAX_HANG_OMEGA = 10` rad/s、`MAX_FREE_OMEGA = 8` rad/s、`MAX_PHYSICS_STEPS = 180`（最大3.0秒相当）、盤面外消失ライン `FALLEN_Y = BOARD_HEIGHT + FALLEN_MARGIN`（`450 + 40 = 490`）（3.1節）。
-4. **衝突・乗っかり・滑り・連鎖落下の細則**：初期配置（全板 `fixed`）で `depth > 0.5px` で重なっている板ペアは **`ignorePlateIds`** に登録し初期非衝突とする（織り重なり板の初手爆発防止）。凸多角形分解（`roundedRect` 12角形、`bar` 10頂点半円カプセル、`lShape` 非重複2矩形）＋面積重み付き重心・慣性モーメント＋SAT 衝突解決（反発 `RESTITUTION = 0.10`、摩擦 `FRICTION = 0.55`、支持判定 `normal.y < -0.35`、位置補正 `slop = 0.15, percent = 0.85`）。支えプレートが `fallen`/`free` または `fixed → hanging`（残り1本化）に遷移したら休眠解除して連鎖落下（3.3〜3.4節・4.2節）。
-5. **物理フレーム列・イベント列・入力ロック解除・Undo 時の一時状態扱い**：`settlePhysics(..., { recordFrames })` は生成・テスト高速実行用の `recordFrames: false` と UI 再生用の `recordFrames: true`（最大24キーフレーム間引き）の両モードを提供。`logic.js` の **Undo スナップショットには `settlePhysics` 完了後の静止状態（`fixed` / `hanging` / `resting` / `fallen`）のみを保存**し、一時状態 `"free"` は絶対にスナップショットへ残さない（上限ステップ到達時も `supportPlateIds.length > 0` なら `resting`、支持なしなら `fallen` に強制確定）。再生中は `isAnimating = true` で入力ロックし、`try ... finally` と `setTimeout` ベース確定解除で永久ロックを防止（3.5〜3.6節・6.1〜6.2節・7.2節）。
+1. **新リッチカラーパレット HEX 値と WCAG コントラスト比（v2 維持・ゴースト項目廃止）**：`frontend-design` の「ブリーフの明示指定は常に優先」規定に基づき、AI 定番ルック（クリーム＋テラコッタ、黒＋蛍光1点）を避けたオリジナル「**ロイヤルコバルト工房・ゴールド真鍮リッチテーマ**」（名前付きベース6色＋3Dキャンディボタン・状態バッジ・板素材5色・色覚多様性配慮7色ネジ）を確定。`node -e` 実測で **全53ペア FAIL=0（通常文字／記号最低 `4.95:1`、UI・境界最低 `3.68:1`）**（1.2節）。v3 では半透明ゴースト表現を廃止する。
+2. **リッチ UI 装飾要素と1画面無スクロール収まり（v2 維持）**：3D ベベル・艶グラデーション・ゴールド真鍮二重枠・コーナーリベット（`pointer-events: none`）・ステージリボン＆エンブレム・進捗バー・リアルタイム星予報ゲージ・コンボ／物理状態バッジ（`SWING`/`DROP`/`REST`/`FALL`/`COMBO`）・光沢ドームネジ＋空きネジ穴・支点ヒンジリング・パーティクル／ポップアップ演出を設計。`390×844` 実測予算 **`804px <= 844px`（余裕 `40px`）**、`viewBox="0 0 360 450"` 内側 `368×462px` で最小タップ領域 **`44.98px × 44.98px >= 44px`**（1.2節）。
+3. **2D 剛体物理パラメータ（`js/physics.js`、v2 維持・v3 不変）**：固定タイムステップ `PHYSICS_DT = 1 / 60` 秒、重力加速度 `GRAVITY = 980` px/s²（SVG `+y` 方向＝画面下）、密度 `PLATE_DENSITY = 0.001`、振り子角減衰 `HANG_ANGULAR_DAMPING = 0.90`、並進減衰 `FREE_LINEAR_DAMPING_X = 0.992` / `FREE_LINEAR_DAMPING_Y = 0.994`、落下角減衰 `FREE_ANGULAR_DAMPING = 0.96`、速度クランプ `MAX_LINEAR_SPEED_X = 600`、`MAX_LINEAR_SPEED_Y = 900`、`MAX_HANG_OMEGA = 10` rad/s、`MAX_FREE_OMEGA = 8` rad/s、`MAX_PHYSICS_STEPS = 180`（最大3.0秒相当）、盤面外消失ライン `FALLEN_Y = BOARD_HEIGHT + FALLEN_MARGIN`（`450 + 40 = 490`）（3.1節）。
+4. **衝突・乗っかり・滑り・連鎖落下の細則（v2 維持・v3 不変）**：初期配置（全板 `fixed`）で `depth > 0.5px` で重なっている板ペアは **`ignorePlateIds`** に登録し初期非衝突とする（織り重なり板の初手爆発防止）。凸多角形分解（`roundedRect` 12角形、`bar` 10頂点半円カプセル、`lShape` 非重複2矩形）＋面積重み付き重心・慣性モーメント＋SAT 衝突解決（反発 `RESTITUTION = 0.10`、摩擦 `FRICTION = 0.55`、支持判定 `normal.y < -0.35`、位置補正 `slop = 0.15, percent = 0.85`）。支えプレートが `fallen`/`free` または `fixed → hanging`（残り1本化）に遷移したら休眠解除して連鎖落下（3.3〜3.4節・4.2節）。
+5. **非ブロッキング演出・確定同期・覆われネジ完全非表示（v3 改訂）**：
+   - **Undo 時の静止状態保証（v2 維持）**：`logic.js` の Undo スナップショットには `settlePhysics` 完了後の静止状態（`fixed` / `hanging` / `resting` / `fallen`）のみを保存し、一時状態 `"free"` は残さない。
+   - **覆われネジ完全非表示（v3 新規）**：`#layer-ghosts` および `.screw-ghost` を廃止（DOM 非存在）。`renderBoard()` で `isScrewCovered(screw, activePlates, viewState.platePoses) === true` のネジはノード生成自体をスキップし、`aria-label`・記号・色の事前漏洩をゼロにする。`false` 遷移時に初めて描画・操作可能化（内側 `.screw-visual` のみに短い出現アニメ `160ms`、`.screw-hit` は初フレームから即操作可）。`js/logic.js` の `blocked (covered)` ガードは防御的仕様・単体テスト互換のため維持。
+   - **非ブロッキング落下（v3 新規）**：`#layer-plates` の直後に **`#layer-falling`（`pointer-events: none`）** を新設。`state === "fallen"` へ遷移した板は `#layer-plates` から即時除去して下層ネジを即露出・操作可能にしつつ、視覚専用クローンを `#layer-falling` に配置して独立自己完結 RAF＋安全タイマー（`finally` 相当の `finish()` 除去）で落下継続させる。飛翔ネジ・パーティクル・ポップアップも `#layer-fx` 内で独立自己完結並行再生する。
+   - **`animGen` トークン＋`flushPendingAnimation()`（v3 新規）**：従来の全面入力ロック（`isAnimating`）を廃止。先行演出（箱完成・箱補充・連鎖移動・`hanging`/`resting` 再生）中に別の有効なネジがタップされた場合、`animGen` インクリメントで先行待機ループを即時打ち切り、`viewState` を最新 `gameState` へ同期確定（`#layer-falling` / `#layer-fx` は保持）して新タップを即時処理する。同一ネジ連打・`gameState.status !== "playing"` 確定後の追加入力はガードし、`Undo` / `やり直し` / `ステージ選択` は演出中から即時応答（`#layer-falling` / `#layer-fx` も全クリア）、`ヒント` は同期確定のうえ即時応答する（3.5〜3.6節・6.1〜6.2節・7.1〜7.2節）。
 6. **物理対応レイアウト型3系統と分散方針**：`shelf_cascade`（棚受け・落下乗っかり型）・`pendulum_gate`（1本支点・ぶら下がり開閉型）・`bars_weave`（複合・棒織り重ね物理型）の3系統を定義し、各帯で `LAYOUTS[(acceptedIndex + bandId - 1) % 3]` で均等分散（全40面で 13 / 14 / 13 前後）（5.2節）。
 7. **物理指標・難易度指標の採用閾値（インメモリ実測根拠付き）**：`node --input-type=module -e` で全5帯×3系統レイアウト、通し実行（`minDead=0`：`39/40`・8,500msガード停止）および B5 単独強化（`minDead=0.04`：`5/5`）を実測し、Band 1〜5 の採用閾値を確定（5.3〜5.4節）。
 8. **素朴戦略シミュレーション実行パラメータ**：PRNG `mulberry32`、シード `stageSeed ^ 0x5A5A5A5A`、候補あたり **`N = 25` 回**（物理シミュレーション込みの生成性能最適化のため v1 の 50 回から最適化）、最大ステップ `screwCount + 2`、連鎖ガード `50` 回（5.1節）。
@@ -57,16 +66,16 @@
 ## 決めていないこと（未決事項）
 
 ### 工程2→工程3の進行を止める解消必須の未決事項（ES-05）
-- **なし（0件）**。要件書の設計委任14項目・ゲート1（v2）申し送り事項・v1 設計残件はすべて本書で客観値・規則として確定済み。
+- **なし（0件）**。要件書（v3）の設計委任14項目・ゲート1（v3）申し送り事項・v2 までの確定済み不変仕様はすべて本書で客観値・規則として確定済み。
 
-### 完了前判定通過後に実行する承認済み運用事項（ES-01・工程2→3は非ブロック）
-- **再コミット＆`git push`**：`docs/brief.md:264-267` でユーザー明示承認済みだが、v2 実装・QA・レビュー・完了前判定の自動承認を通過した後に、対象ブランチ・差分を確認したうえで実行する。未依頼の別不可逆操作（新規リポジトリ作成・履歴改変・GitHub Pages 設定変更等）は対象外。
+### 完了前判定通過後に確認・停止する運用事項（ES-01・工程2→3は非ブロック）
+- **`git push` 未承認・ローカルコミット停止**：改訂依頼 v3（`docs/brief.md:272-277`）には `git push` の明示指示が含まれていない（v2 での承認は v2 完了時点で消化済み）。v3 実装・QA・レビュー・完了前判定の自動承認を通過した後は**ローカルコミットのみで停止**し、`git push` の可否をユーザーへ確認する。新規リポジトリ作成・履歴改変・GitHub Pages 設定変更等の他不可逆操作も対象外。
 
 ---
 
 ## 概要
 
-「ねじはずし工房」v2 を、ビルド不要の vanilla HTML / CSS / ES Modules 静的 Web アプリとして設計する。単一幾何モジュール `js/geometry.js` に加えて、DOM 非依存の決定論的2D剛体物理エンジン **`js/physics.js`** を新設し、残りネジ数に応じた固定・1本支点ぶら下がり回転・0本自由落下・他板乗っかり・連鎖落下・盤面外消失を一貫シミュレーションする。UI は `docs/brief.md` 改訂依頼 v2 に基づき、ロイヤルコバルト×ゴールド真鍮二重枠×高彩度3Dキャンディボタン×情報ゲージ群を備えた広告ゲーム風リッチ UI へ全面刷新する。
+「ねじはずし工房」v3 は、v2 で確立したビルド不要の vanilla HTML / CSS / ES Modules 構成・決定論的2D剛体物理エンジン `js/physics.js`・物理込み検証済み40ステージデータ `js/stages.js`・ロイヤルコバルト×ゴールド真鍮リッチ UI をそのまま維持しつつ、①**覆われたネジの半透明ゴースト表示廃止（DOM 非存在・事前漏洩ゼロ）**、②**全面入力ロック廃止（`#layer-falling` 背景落下分離＋`animGen` トークン＆`flushPendingAnimation()` による演出中の次ネジ即タップ対応）** の2点を最小変更で実現する UX 改善設計である。
 
 ---
 
@@ -227,7 +236,7 @@
 │ ╔◉══════════════════════════════════◉╗ │
 │ ║  木・金属の板＋光沢ドームネジ       ║ │
 │ ║  支点ヒンジリング・空きネジ穴       ║ │ 472px  (board-area: リベット二重枠5px)
-│ ║  ゴースト表示・パーティクル演出     ║ │        (SVG viewBox 360x450)
+│ ║  露出ネジ・背景落下・パーティクル   ║ │        (SVG viewBox 360x450)
 │ ╚◉══════════════════════════════════◉╝ │
 ├────────────────────────────────────────┤  +6px gap
 │ [  理由メッセージ / コンボ / ヒント  ] │  22px  (toast-slot: 固定高ガタつき防止)
@@ -299,22 +308,24 @@
 
 #### Principles（固有指針）
 1. **情報量と物理の手応えの連動**：ネジを1本外した瞬間に、進捗バー・リアルタイム星予報・コンボ倍率・物理状態バッジ（`SWING`/`DROP`/`REST`/`FALL`）・パーティクル＆フローティングポップアップが同期して反応し、「広告ゲームっぽい爽快な情報密度」を演出する。
-2. **ヒット遮蔽ゼロのレイヤー規律**：`.plate-path, .plate-bevel, .screw-hole, .hinge-ring, .board-rivet, .fx-layer { pointer-events: none; }` を徹底し、物理回転・重なり後の板パスがネジのタップ円（`r=22`）を絶対に遮蔽しないようにする。
-3. **ゴースト・空き穴・支点ヒンジの視覚区別**：
-   - 外せるネジ：光沢ドーム＋濃い `rim` 縁（記号 ON 時は中央に単色 SVG 記号）。
+2. **ヒット遮蔽ゼロのレイヤー規律**：`.plate-path, .plate-bevel, .screw-hole, .hinge-ring, .board-rivet, .falling-layer, .fx-layer { pointer-events: none; }` を徹底し、物理回転・重なり後の板パスおよび背景落下中プレートが露出ネジのタップ円（`r=22`）を絶対に遮蔽しないようにする。
+3. **露出ネジ・覆われネジ完全非表示・空き穴・支点ヒンジの視覚区別**：
+   - 外せる（露出している）ネジ：光沢ドーム＋濃い `rim` 縁（記号 ON 時は中央に単色 SVG 記号）。
    - 支点ネジ（`hanging` 中の最後の1本）：周囲に**ゴールドの支点ヒンジリング**（二重円＋4方向ビス印、`pointer-events: none`）を表示。
    - 外した後の板の穴：板ポーズ（`tx, ty, angle`）に追従する**空きネジ穴**（明板は `#162033` 暗穴、暗板は `#FFE29E` 縁付き穴）。
-   - 覆われたネジ：最前面板より上層 `#layer-ghosts` に半透明（`opacity: 0.72`＋白破線リング＋記号 ON 時は記号）。※視覚円 `r=13` が隣接上板端にわずかに掛かる場合（v1 Bug 7 視覚側）も、中心が外せる側なら `.plate-path { pointer-events: none; }` によりタップ判定は 100% 機能する。
+   - 覆われたネジ（`isScrewCovered === true`）：**DOM 上に一切描画しない（完全非表示、`#layer-ghosts` / `.screw-ghost` 廃止）**。`aria-label`・記号・色の事前漏洩をゼロとし、上の板が回転・移動・落下して `isScrewCovered === false` に遷移した時点で初めて描画・操作可能にする。※視覚円 `r=13` が隣接上板端にわずかに掛かる場合（Bug v2-5）も、中心が外せる側なら `.plate-path { pointer-events: none; }` によりタップ判定は 100% 機能する。
 
-### 1.3 ブリーフ照合（v1 簡素案からの改訂点：「何を変え、なぜ変えたか」）
-| v1 の簡素な設計 | v2 の変更内容 | 変えた理由（ブリーフ根拠） |
+### 1.3 ブリーフ照合（v1→v2→v3 改訂点：「何を変え、なぜ変えたか」）
+| 従来設計 | 改訂後の変更内容 | 変えた理由（ブリーフ根拠） |
 |---|---|---|
-| 作業台ブルーグレー `#DCE4E6`・フラットな白トレー・薄い枠 | **ロイヤルコバルト `#102B5E/#1B4794`・ゴールド真鍮二重枠・コーナーリベット・艶アイボリー `#FFF8E7`** へ刷新 | 改訂依頼 v2 の「もっと情報量を増やす・広告ゲーム風で枠やボタンが無駄にリッチ」指定を最優先反映するため（`frontend-design` ブリーフ優先規定） |
-| 平板な単色操作ボタン | **高彩度 3D キャンディボタン（光沢ハイライト＋下厚立体影＋押し込みアニメ）** へ刷新 | 押したくなるアーケード／広告ゲーム風の手触りと豪華さを CSS のみで実現するため |
-| ヘッダーはステージ番号・残・手・ベストのみ | **ステージリボン＋進捗バー＋リアルタイム星予報ゲージ＋コンボ／物理状態バッジ＋パーティクル／ポップアップ** を追加 | 「情報量が多くて賑やかな画面」をゲーム理解に直結する情報（クリア進捗・星獲得見込み・物理状態）で満たすため |
-| 単一決定的な板落下のみ | **`js/physics.js` による1本支点ぶら下がり・支点ヒンジリング・空きネジ穴追従・0本落下・他板乗っかり・連鎖落下** を導入 | 改訂依頼 v2 の物理挙動指定を満たし、見た目だけでなく遊び心地も物理パズルへ進化させるため |
-| ステージ選択は単純なボタン格子 | **ゴールド縁・王冠／星スロット・帯別カラーエンブレム** のリッチタイルへ刷新 | 画面全体の一貫性を保ち、達成感を高めるため |
-| クリアモーダル `arrow-right` 記述矛盾（Bug 5） | クリアモーダル「次のステージ」限定で `arrow-right` 採用と明文化 | v1 の設計書自己矛盾を完全に解消するため |
+| v1: 作業台ブルーグレー `#DCE4E6`・フラットな白トレー・薄い枠 | v2: **ロイヤルコバルト `#102B5E/#1B4794`・ゴールド真鍮二重枠・コーナーリベット・艶アイボリー `#FFF8E7`** へ刷新 | 改訂依頼 v2 の「もっと情報量を増やす・広告ゲーム風で枠やボタンが無駄にリッチ」指定を最優先反映するため（`frontend-design` ブリーフ優先規定） |
+| v1: 平板な単色操作ボタン | v2: **高彩度 3D キャンディボタン（光沢ハイライト＋下厚立体影＋押し込みアニメ）** へ刷新 | 押したくなるアーケード／広告ゲーム風の手触りと豪華さを CSS のみで実現するため |
+| v1: ヘッダーはステージ番号・残・手・ベストのみ | v2: **ステージリボン＋進捗バー＋リアルタイム星予報ゲージ＋コンボ／物理状態バッジ＋パーティクル／ポップアップ** を追加 | 「情報量が多くて賑やかな画面」をゲーム理解に直結する情報（クリア進捗・星獲得見込み・物理状態）で満たすため |
+| v1: 単一決定的な板落下のみ | v2: **`js/physics.js` による1本支点ぶら下がり・支点ヒンジリング・空きネジ穴追従・0本落下・他板乗っかり・連鎖落下** を導入 | 改訂依頼 v2 の物理挙動指定を満たし、見た目だけでなく遊び心地も物理パズルへ進化させるため |
+| v1: ステージ選択は単純なボタン格子 | v2: **ゴールド縁・王冠／星スロット・帯別カラーエンブレム** のリッチタイルへ刷新 | 画面全体の一貫性を保ち、達成感を高めるため |
+| v1: クリアモーダル `arrow-right` 記述矛盾（Bug 5） | v2: クリアモーダル「次のステージ」限定で `arrow-right` 採用と明文化 | v1 の設計書自己矛盾を完全に解消するため |
+| v2: 覆われたネジを `#layer-ghosts` に半透明表示（`.screw-ghost`） | **v3: `#layer-ghosts` / `.screw-ghost` を廃止し、`isScrewCovered === true` のネジを DOM 非生成（完全非表示）** | 改訂依頼 v3（`docs/brief.md:277`）「プレートをとらないと、隠れたネジがわからないようにして欲しい」を忠実に実現し、色・記号・`aria-label` の事前漏洩をゼロにするため |
+| v2: `isAnimating = true` による全面入力ロック | **v3: `#layer-falling` 背景落下分離＋`animGen` トークン＋`flushPendingAnimation()` で非ブロッキング・次ネジ即タップ対応** | 改訂依頼 v3（`docs/brief.md:276`）「プレートが落ちきるまで待たないと、次のネジを外せない点を修正」を実現し、連打・確定後整合性も同時に担保するため |
 
 ### 1.4 Reduced Motion 規律
 `style.css` 末尾に以下を必須配置し、クラスセレクタの詳細度に負けないよう `!important` を付与する。
@@ -328,43 +339,43 @@
   }
 }
 ```
-JS 側でも `window.matchMedia('(prefers-reduced-motion: reduce)').matches` を判定し、パーティクル生成をスキップ、物理フレーム列再生は最終フレームを即反映（`20ms` 以下）して状態遷移・入力ロック解除を破綻させない。
+JS 側でも `window.matchMedia('(prefers-reduced-motion: reduce)').matches` を判定し、パーティクル・ポップアップ・`#layer-falling` 落下クローン・新規露出出現アニメをスキップ、物理フレーム列再生は最終フレームを即反映（`20ms` 以下）して状態遷移・即時操作応答を破綻させない。
 
 ---
 
 ## 2. ファイル構成・モジュール境界
 
-### 新規作成ファイル一覧（v2）
-| ファイルパス | 役割 |
-|---|---|
-| `js/physics.js` | **【v2新規】DOM 非依存・決定論的2D剛体物理エンジン**（凸多角形分解、面積重み付き重心・慣性モーメント、初期非重複 `ignorePlateIds`、1本支点ぶら下がり＋衝突停止、0本自由落下・壁バウンド・SAT 衝突・摩擦/傾き/着地・連鎖落下・盤面外消失、キーフレーム出力） |
-| `tests/physics.test.mjs` | **【v2新規】`js/physics.js` 単体テスト**（`fixed`維持、支点ピン誤差0・回転・衝突停止、0本落下→乗っかり→消失、傾き/滑り、連鎖落下、動的覆い変化、決定論性、一時状態 `free` 非残存） |
+### 新規作成ファイル一覧（v3）
+- なし（v2 で `js/physics.js`・`tests/physics.test.mjs` を新設済み。v3 は既存ファイルの最小変更のみで完結する）。
 
-### 変更ファイル一覧（v2）
+### 変更ファイル一覧（v3）
 | ファイルパス | 変更内容 |
 |---|---|
-| `js/geometry.js` | `pose` 対応拡張（`isPointInPlate(plate, x, y, inset, pose)`, `isScrewCovered(screw, activePlates, platePoses)`, `getCoveringPlates(screw, activePlates, platePoses)`, `getPlateLocalPolygons`, `getPlateWorldPolygons`, `getPlateCenterOfMass`, `getPlateWorldCenterOfMass`, `getPlateWorldPoint`, `getScrewWorldPos`, `toLocalPoint`）、L字非重複2矩形分解、既存 `validateStageGeometry` の維持 |
-| `js/logic.js` | `platePoses` 保持、初期 `initPhysics` 呼び出し、各手での `settlePhysics` 呼び出し、動的覆い判定、完全 Undo（静止済み `platePoses` のディープコピー復元・`free` 非保存）、コンボ状態 `comboCount`、`plateSwing` / `plateDrop` / `plateRest` / `plateFall` イベントと `physicsFrames` 返却、ヒント優先順の物理対応、`verifySolution` の物理込み検証 |
-| `tools/generate-stages.mjs` | 物理対応3系統レイアウト（`shelf_cascade` / `pendulum_gate` / `bars_weave`）、逆算毎手での `settlePhysics` 実行、動的覆い判定、物理指標（`pivotSwingCount`, `plateLandingCount`, `swingUncoverCount`）記録、`trials=25`、実測閾値フィルタ、`js/stages.js` 再生成（バイト完全一致） |
-| `js/stages.js` | 物理込み逆算生成・検証済み40ステージデータへ更新（`GENERATOR_META` に時刻・`elapsedMs` 不含） |
-| `index.html` | リッチ UI 構造（ステージリボン、テレメトリ帯［進捗バー・星予報ゲージ・コンボ/物理バッジ］、金二重枠トレー、リベット盤面枠、`<svg id="board-svg" role="group">` レイヤー拡張、`#layer-holes` / `#layer-hinges` / `#layer-fx`、3D キャンディボタン、リッチモーダル・ステージ選択枠） |
-| `style.css` | ロイヤルコバルト×ゴールド真鍮トークン、二重枠・コーナーリベット・3Dキャンディボタン押し込み感・光沢ゲージ・バッジ・パーティクル・`.plate-path { pointer-events: none; }`、`390×844` 無スクロール、PC 2カラム、`prefers-reduced-motion: reduce`（`!important`） |
-| `js/main.js` | 物理キーフレーム列の滑らかな再生、光沢ドームネジ＋空きネジ穴＋支点ヒンジリング SVG 描画、パーティクル／フローティングポップアップ演出、進捗バー・星予報ゲージ・コンボ/物理状態バッジ同期、WebAudio 8種＋コンボ音程シフト、`navigator.vibrate` 安全ガード、`localStorage`（進行・自己ベスト・ミュート・記号）フォールバック、モーダル内フォーカストラップ補助 |
-| `tests/geometry.test.mjs` | `pose` 付き `isPointInPlate`・動的 `isScrewCovered`・座標変換往復精度・凸多角形・重心計算のテスト追加 |
-| `tests/logic.test.mjs` | AC-01〜AC-18 に沿った物理込み遷移・動的覆い・完全 Undo（`hanging`/`resting`/`fallen` 復元）・コンボ・ヒント・イベント/フレーム列のテスト更新 |
-| `tests/stages.test.mjs` | AC-20〜AC-23 に沿った40面物理込み可解性・新3系統レイアウト分散・物理指標＆難易度指標閾値検証へ更新 |
-| `tests/generator.test.mjs` | AC-24 の物理込み生成バイト完全一致再現性テストへ更新 |
-| `README.md` | v2 仕様（2D剛体物理・リッチ UI・物理対応ステージ再生成コマンド・シード変更・`node --test`・GitHub Pages 有効化手順）を記載 |
+| `index.html` | `<g id="layer-ghosts"></g>` を**削除**し、`<g id="layer-plates"></g>` の直後・`<g id="layer-hinges"></g>` の直前に `<g id="layer-falling" class="falling-layer" pointer-events="none"></g>` を追加 |
+| `style.css` | `.screw-ghost` / `.screw-ghost .screw-ring` を削除。`.falling-layer`（`pointer-events: none;`）を `.screw-hole, .hinge-ring, .fx-layer` に追加。任意で新規露出ネジ用 `@keyframes screw-reveal`（`160ms`）と `.screw-node.is-revealed .screw-visual` を追加（`prefers-reduced-motion: reduce` の `!important` で即停止） |
+| `js/main.js` | ①`dom.layerGhosts` 削除・`dom.layerFalling` 追加、②`renderBoard()` で `isScrewCovered === true` ネジのノード生成スキップ（完全非表示、`createScrewNode` / `createScrewVisual` から `covered` 分岐削除）、新規露出ネジの視覚出現クラス付与、③`#layer-falling` 独立落下クローンアニメ（`spawnFallingPlateAnim`＋`activeFallingCleanups`）、④`#layer-fx` 飛翔ネジ・パーティクル・ポップアップの独立自己完結化（`activeFxCleanups`）、⑤`isAnimating` 全面入力ロック廃止→`animGen` トークン＋`flushPendingAnimation()`＋`cancelAllAnimationsAndFx()` 導入、⑥同一ネジ連打・`gameState.status !== "playing"` ガード、⑦`Undo` / `やり直し` / `ヒント` / `ステージ選択` の演出中即時応答 |
+| `tests/logic.test.mjs` | 既存 `AC-04`（防御的 `blocked (covered)` ガード維持）および `AC-11`（露出→操作可／覆われ→操作不可）の互換確認（必要時のみ最小検証追記） |
+| `README.md` | 必要時のみ v3 の操作仕様（覆われたネジ非表示・落下中即タップ可）の1〜2行追記 |
+
+### v3 不変ファイル（変更禁止）
+| ファイルパス | 維持理由 |
+|---|---|
+| `js/physics.js` | 2D剛体物理コア仕様・決定論性は v2 で確定済み、v3 改訂不要 |
+| `js/stages.js` | 物理込み検証済み40ステージデータ（再生成不要） |
+| `tools/generate-stages.mjs` | ステージ生成スクリプト仕様不変 |
+| `js/geometry.js` | 動的覆い判定・幾何計算コア仕様不変 |
+| `js/logic.js` | 状態遷移・完全 Undo・防御的 `blocked (covered)` ガード（単体テスト互換）を維持 |
+| `tests/physics.test.mjs`, `tests/geometry.test.mjs`, `tests/stages.test.mjs`, `tests/generator.test.mjs` | コア仕様・40ステージデータ不変のため変更不要 |
 
 ### データフロー・モジュール依存図
 ```mermaid
 flowchart TD
-    G["js/geometry.js<br/>(形状・凸多角形・重心・pose対応覆い判定)"]
-    P["js/physics.js [v2新規]<br/>(2D剛体物理・hanging/free/resting/fallen)"]
-    L["js/logic.js<br/>(状態遷移・イベント列・完全Undo・ヒント)"]
-    S["js/stages.js<br/>(物理込み検証済み40ステージ)"]
-    M["js/main.js<br/>(リッチUI・SVG・フレーム再生・FX・Audio・保存)"]
-    GEN["tools/generate-stages.mjs<br/>(物理込み逆算生成・素朴戦略Sim)"]
+    G["js/geometry.js [v3不変]<br/>(形状・凸多角形・重心・pose対応覆い判定)"]
+    P["js/physics.js [v3不変]<br/>(2D剛体物理・hanging/free/resting/fallen)"]
+    L["js/logic.js [v3不変]<br/>(状態遷移・イベント列・完全Undo・blockedガード維持)"]
+    S["js/stages.js [v3不変]<br/>(物理込み検証済み40ステージ)"]
+    M["js/main.js [v3変更]<br/>(露出ネジのみ描画・#layer-falling独立落下・animGen/flush・FX・Audio・保存)"]
+    GEN["tools/generate-stages.mjs [v3不変]<br/>(物理込み逆算生成・素朴戦略Sim)"]
     T["tests/*.test.mjs<br/>(physics含む node --test)"]
 
     G --> P
@@ -722,25 +733,62 @@ export const STAGES = [
 ### 7.1 SVG レイヤー構造（`<svg id="board-svg" viewBox="0 0 360 450" role="group" aria-label="パズル盤面">`）
 1. `<defs>`：木目3種／金属2種 `<pattern>`、盤面マット格子パターン、7色ドームネジ放射グラデーション、ドロップシャドウ、真鍮ベベル用フィルタ／グラデーション
 2. `<rect class="board-mat">`：ディープネイビー格子マット背景
-3. `<g id="layer-plates">`：`z` 昇順に各アクティブ板（`state !== "fallen"`）。各板 `<g class="plate-group" data-plate-id="...">` に `transform="translate(cx+tx, cy+ty) rotate(deg) translate(-cx, -cy)"` を適用して物理ポーズを一撃で反映！
-   - 内部：`<path class="plate-path">`（**`pointer-events: none;`**）＋内側ベベル線（`pointer-events: none;`）＋**空きネジ穴**（板ポーズに自動追従）＋その板に所属し覆われていない残存ネジ
-4. `<g id="layer-hinges">`：`hanging` 状態の支点ネジ周囲にゴールドの**支点ヒンジリング**（`pointer-events: none;`）
-5. `<g id="layer-ghosts">`：最前面板より上層に、現在物理ポーズで覆われているネジの半透明ゴースト（記号 ON 時は記号含む）＋透明タップ円 `r=22`
+3. `<g id="layer-plates">`：`z` 昇順に各アクティブ板（`state !== "fallen"`）。各板 `<g class="plate-group" data-plate-id="...">` に `transform="translate(cx+tx, cy+ty) rotate(deg) translate(-cx, -cy)"` を適用して物理ポーズを一撃で反映
+   - 内部：`<path class="plate-path">`（**`pointer-events: none;`**）＋内側ベベル線（`pointer-events: none;`）＋**空きネジ穴**（板ポーズに自動追従）
+   - 同 `z` 直後の `<g class="plate-screws" data-plate-id="...">`：**`isScrewCovered(screw, activePlates, viewState.platePoses) === false` の残存ネジのみ**を生成・配置（覆われているネジは**ノード生成自体をスキップ**。`data-screw-id`・`aria-label`・色・記号を一切 DOM に出さない）
+4. **`<g id="layer-falling" class="falling-layer" pointer-events="none">`（v3 新設）**：`state === "fallen"` へ遷移した板の視覚専用クローン（ネジ要素・`role="button"`・`data-screw-id` を除いた板パス＋ベベル＋空きネジ穴のみ）を配置し、操作を一切妨げず背景で独立落下アニメーションを継続する
+5. `<g id="layer-hinges">`：`hanging` 状態の支点ネジ周囲にゴールドの**支点ヒンジリング**（`pointer-events: none;`）
 6. `<g id="layer-hint">`：ヒント対象パルスリング（`pointer-events: none;`）
-7. `<g id="layer-fx">`：飛翔中ネジ・パーティクル（放射ドット＆スター）・フローティングテキスト（`COMBO ×2!`, `SWING!`, `REST!`, `DROP!`）
+7. `<g id="layer-fx" class="fx-layer">`：飛翔中ネジ・パーティクル（放射ドット＆スター）・フローティングテキスト（`COMBO ×2!`, `SWING!`, `REST!`, `DROP!`, `FALL!`）（`pointer-events: none;`）
 
-> **重要な安全ポイント**：`.plate-path` を含む全装飾要素に `pointer-events: none;` を付与し、外せるネジ（`#layer-plates` 内）および覆われネジ（`#layer-ghosts` 内）の `<circle class="screw-hit" r="22">` だけがポインター入力を受け取る。
+> **v3 廃止・安全ポイント**：
+> - **`#layer-ghosts` および `.screw-ghost` は完全廃止（DOM 非存在）**。`renderBoard()` で `isScrewCovered === true` のネジをスキップするため、隠れたネジの色・記号・`aria-label` が DOM・アクセシビリティツリーのいずれにも現れない。
+> - `.plate-path` を含む全装飾要素および `#layer-falling` / `#layer-fx` に `pointer-events: none;` を付与し、**`#layer-plates` 内の露出ネジ（`<circle class="screw-hit" r="22">`）のみ**がポインター入力を受け取る。
 
-### 7.2 物理アニメーション再生・パーティクル・入力ロック
-| 演出 | 通常時 | `prefers-reduced-motion: reduce` | 実装方式 |
+### 7.2 非ブロッキング演出・`#layer-falling` 分離・`animGen` 確定同期（v3 改訂）
+| 演出 | 通常時 | `prefers-reduced-motion: reduce` | 実装方式（v3） |
 |---|---|---|---|
-| ネジ回転飛翔（→箱／空き穴） | `300ms` | `20ms` | SVG 飛翔＋回転 `setTimeout` 確定 |
-| 物理キーフレーム再生（ぶら下がり・落下・乗っかり・連鎖・消失） | `frames` 再生（最大 `24` フレーム × `24ms` ≒ 最大 `576ms`、ステップ少なら短縮 `260〜420ms`） | `20ms`（最終フレーム即反映） | `requestAnimationFrame`＋安全 `setTimeout` フォールバック |
-| 箱完成・補充・連鎖自動移動 | `300ms` / `200ms` / `180ms` | `20ms` | CSS クラス＋`setTimeout` |
-| パーティクル／ポップアップ | `480ms`（ネジ獲得10粒、箱完成18粒、着地8粒、`DROP`/`SWING`/`COMBO ×N`） | `0ms`（スキップ） | `#layer-fx` 内純 SVG 要素、完了時自動除去 |
+| ネジ回転飛翔（→箱／空き穴） | `300ms`（連鎖 `180ms`） | `0ms`（即スキップ） | `#layer-fx` 内で**独立自己完結**（`activeFxCleanups` 登録＋`finished` ガード＋`setTimeout` 安全除去）。後続タップで途中消去されない |
+| **`fallen` プレート落下離脱** | `frames` 準拠（`280〜520ms`）＋盤面外加速フェード | `0ms`（クローン生成せず即除去） | `#layer-plates` から即時除去し下層ネジを即露出・操作可能にしつつ、視覚専用クローンを **`#layer-falling`** で**独立 RAF＋安全タイマー（`finally` 相当 `finish()` で除去）**継続再生 |
+| 非落下物理キーフレーム（`hanging`/`resting`） | `frames` 再生（最大 `24` フレーム × `24ms` ≒ 最大 `576ms`、短縮 `260〜420ms`） | `20ms`（最終フレーム即反映） | `requestAnimationFrame`＋安全 `setTimeout`。次タップ時は `animGen` 更新で打ち切り即同期 |
+| 箱完成・補充 | `300ms` / `200ms` | `20ms` | CSS クラス＋`waitMs`。次タップ時は `animGen` 更新で打ち切り即同期 |
+| パーティクル／ポップアップ | `460〜540ms` | `0ms`（スキップ） | `#layer-fx` 内で**独立自己完結**（`activeFxCleanups` 登録＋`finished` ガード） |
+| 露出ネジ出現（`false` 遷移時） | `160ms`（`.screw-visual` の軽いスケール/フェードイン） | `0ms`（`!important` で即時表示） | `.screw-hit` は初フレームから即タップ可能（`prevVisibleScrewIds` との差分で新規露出を判定） |
 | 拒否シェイク | `280ms`（±6px × 3回） | `0ms`（理由トーストのみ） | CSS キーフレーム |
 
-- **入力ロック**：`isAnimating = true` の間、盤面タップ・Undo・Restart・ステージ遷移を無視。`try { ... } finally { isAnimating = false; renderAll(); }` で永久ロックを構造的に防ぐ。
+#### 全面入力ロック廃止：`animGen` トークン＋`flushPendingAnimation()` の詳細
+1. **制御状態（`js/main.js`）**：
+   - `let animGen = 0;`（先行演出シーケンス世代トークン）
+   - `let activeSequence = false;`（現在待機中の `playEventSequence` の有無）
+   - `let prevVisibleScrewIds = new Set();`（直前描画時点の露出ネジ ID 集合）
+   - `const activeFallingCleanups = new Set();`（`#layer-falling` 独立落下アニメの安全停止・除去コールバック）
+   - `const activeFxCleanups = new Set();`（`#layer-fx` 独立飛翔・パーティクル・ポップアップの安全停止・除去コールバック）
+2. **`flushPendingAnimation()`（別ネジ即タップ・ヒント時の確定同期）**：
+   - `animGen += 1;` で進行中の `playEventSequence` の後続 `await` 以降を即時無効化（各 `await` 後に `if (gen !== animGen) return;` で即脱出）。
+   - `completingBoxIndex = -1; enteringBoxIndex = -1; activeSequence = false;`
+   - `viewState = cloneDisplayState(gameState);` で箱・待ち行列・空き穴・手数・`comboCount`・`lastPhysicsTag`・全プレートの最新物理ポーズ（`hanging`/`resting`/`fallen` 確定済み）へ同期確定。
+   - `renderAll();`（**`#layer-falling` と `#layer-fx` は消去しない**ため、背景落下プレート・飛翔ネジ・パーティクルは途切れず自然継続する）。
+3. **`cancelAllAnimationsAndFx()`（Undo / やり直し / ステージ選択 / ステージロード時）**：
+   - `flushPendingAnimation()` の内容に加え、`activeFallingCleanups` と `activeFxCleanups` の全クリーンアップ関数を実行し、`dom.layerFalling.textContent = ""`・`dom.layerFx.textContent = ""` で過渡演出を即時全クリアする。
+4. **`handleScrewTap(screwId)` の処理フローとガード**：
+   - **クリア／詰み確定後ガード**：`if (gameState.status !== "playing") return;`（二重加算・二重モーダル防止）。
+   - **同一ネジ連打ガード**：`if (!gameState.remainingScrewIds.includes(screwId)) return;`（1タップ目直後に `gameState.remainingScrewIds` から除外済みのため、連打2発目以降を無害に無視）。
+   - **先行演出の即確定同期**：`if (activeSequence) flushPendingAnimation();`
+   - `const prevViewState = cloneDisplayState(viewState);`（`fallen` 板クローンの開始姿勢参照用）
+   - `tapScrew(gameState, screwId, { recordFrames: true })` を実行。`blocked` の場合は効果音・振動・シェイク・トーストのみ出して終了（状態不変）。
+   - 有効タップなら `activeHint = null; setToast(""); gameState = result.state;` を即時確定し、**`playEventSequence(result.events, result.frames, prevViewState, ++animGen)`** を起動：
+     - **`fallen` 板の即時分離**：イベント列に `plateFall` が含まれる場合、`viewState.activePlateIds` と `viewState.platePoses` から該当板を即時更新して `#layer-plates` から除去し（下層ネジ即露出・操作可能）、`prevViewState` の板ビジュアルクローンを `#layer-falling` に追加して独立落下アニメを開始する（`frames` があればその落下軌跡、無ければ下方向へ加速落下）。
+     - **並行 FX**：ネジ飛翔・パーティクル・ポップアップは `#layer-fx` へ独立自己完結で起動し、完了待機をブロックしない（チェーン移動・箱完成など順序表現が必要な待機には `await`＋直後 `if (gen !== animGen) return;` を付与）。
+     - **`finally` ガード**：`if (gen === animGen)` のときのみ `completingBoxIndex = -1; enteringBoxIndex = -1; activeSequence = false; viewState = cloneDisplayState(gameState); renderAll();` を実行し、後続タップの最新状態を絶対に上書きしない。
+5. **演出中の各操作ボタン即時応答**：
+   - **`handleUndo()`**：`cancelAllAnimationsAndFx()` → `undo(gameState)` → `closeModals()` → 復元描画。
+   - **`handleRestart()`**：`cancelAllAnimationsAndFx()` → `restart(currentStage)` → `closeModals()` → 初期描画。
+   - **`handleHint()`**：`gameState.status !== "playing"` のみチェックし、`if (activeSequence) flushPendingAnimation();` → `getHint(gameState)` → ハイライト描画。
+   - **`showStageSelectView()` / `loadStage(stageId)`**：`cancelAllAnimationsAndFx()` → 画面切替／ステージ読込。
+   - **`handleToggleSymbols()` / `handleToggleMute()`**：演出中も即時応答（`showSymbols` 切替時は `renderAll()` で表示中ネジ・箱・予告箱の記号を即時反映し、覆われたネジは引き続き DOM 非存在）。
+6. **`plateFall` 独立落下クローンの安全保証**：
+   - クローンには `<path class="plate-path">`・`<path class="plate-bevel">`・空きネジ穴のみを含め、`<g class="screw-node">`・`data-screw-id`・`role="button"`・イベントリスナーは一切コピーしない。
+   - `finish()` は `finished` フラグで1度だけ実行し、`activeFallingCleanups.delete(finish)`・`clone.remove()` を保証。`requestAnimationFrame` がバックグラウンドタブ等で停止しても安全タイマー `window.setTimeout(finish, durationMs + 120)` で必ず除去される。
 
 ### 7.3 WebAudio 合成効果音レシピ（8種・コンボ音程シフト・外部音源ゼロ）
 | 効果音 | 波形 | 周波数推移 | 時間 |
@@ -777,14 +825,14 @@ export const STAGES = [
 | **AC-01** | 単体（`tests/logic.test.mjs`） | 外せるネジがいまの箱と同色かつ `count < 3` のとき必ず箱へ移動（`screwToBox`、同色2箱時は左優先、`bufferUsedCount` 不変）。 | `node --test` ログ |
 | **AC-02** | 単体（`tests/logic.test.mjs`） | いまの2箱どちらにも不一致かつ空き穴0〜4本時、最左 `null` スロットへ移動（`screwToBuffer`、`bufferUsedCount + 1`、`comboCount = 0`）。 | `node --test` ログ |
 | **AC-03** | 単体（`tests/logic.test.mjs`） | 空き穴5本満杯時、不一致の外せるネジタップで `blocked (bufferFull)` を返し、全状態・物理ポーズ・履歴が不変。 | `node --test` ログ |
-| **AC-04** | 単体（`tests/logic.test.mjs`） | 現在物理ポーズで上板に覆われたネジタップで `blocked (covered)` を返し、状態・履歴が不変。 | `node --test` ログ |
+| **AC-04** | 単体（`tests/logic.test.mjs`） | 現在物理ポーズで上板に覆われたネジタップで `blocked (covered)` を返し、状態・履歴が不変（防御的仕様・単体テスト互換として `js/logic.js` のガード維持）。 | `node --test` ログ |
 | **AC-05** | 単体（`tests/logic.test.mjs`） | 3本目で `boxComplete` 発行後、`queue` 先頭から補充（`boxEnter`）し予告3個分が進むこと。 | `node --test` ログ |
 | **AC-06** | 単体（`tests/logic.test.mjs`） | 新箱補充時に空き穴の該当色が左（`0..4`）から順に移動（`bufferToBox`）し、単発・多段連鎖で収まるまで繰り返すこと。 | `node --test` ログ |
 | **AC-07** | 単体（`tests/physics.test.mjs`） | 残りネジ2本以上の板は `state === "fixed"`, `tx=ty=angle=0` を維持すること。 | `node --test` ログ |
 | **AC-08** | 単体（`tests/physics.test.mjs`） | 残り1本板は支点ピン誤差 `< 1e-6 px` で重心が SVG `+y` へ回転（`hanging`）し、非重複他板と SAT 衝突して停止すること。 | `node --test` ログ |
 | **AC-09** | 単体（`tests/physics.test.mjs`） | 残り0本板は重力落下し、非重複下方板があれば傾き・滑り込みで `resting`、無ければ `y > 490` で `fallen` になること。 | `node --test` ログ |
 | **AC-10** | 単体（`tests/physics.test.mjs`） | `resting` 板を支える下板の回転（`hanging`）・落下・消失で再落下（連鎖落下）し、さらに下の板へ着地または `fallen` になること。 | `node --test` ログ |
-| **AC-11** | 単体（`tests/geometry.test.mjs`, `tests/logic.test.mjs`） | 現在物理ポーズ基準 `isScrewCovered` により、ぶら下がり・落下で「覆われ→露出」と「露出→新たに覆われ」の両方が発生すること。 | `node --test` ログ |
+| **AC-11** | 単体（`tests/geometry.test.mjs`, `tests/logic.test.mjs`） | 現在物理ポーズ基準 `isScrewCovered` により、ぶら下がり・落下で「覆われ→露出（表示・操作可能）」と「露出→新たに覆われ（非表示・操作不可）」の両方が発生すること。 | `node --test` ログ |
 | **AC-12** | 単体（`tests/logic.test.mjs`） | 空き穴5本満杯かつ現在物理ポーズの外せるネジ・空き穴ネジいずれも不一致で `deadlock` 成立（1本でも一致なら非成立）。 | `node --test` ログ |
 | **AC-13** | 単体（`tests/logic.test.mjs`） | 盤面残り0本かつ空き穴全 `null` で `status === "clear"`・`clear` イベント発行。 | `node --test` ログ |
 | **AC-14** | 単体（`tests/logic.test.mjs`） | ぶら下がり・乗っかり・連鎖落下・箱連鎖・詰み後の複数手 Undo で、`platePoses`（`free` 不含）・`state`・覆い判定・箱・空き穴・手数・`comboCount` が完全復元。 | `node --test` ログ |
@@ -801,34 +849,41 @@ export const STAGES = [
 | **AC-25** | 静的確認 | `js/geometry.js`・`js/physics.js` が単一実装され、生成・本体・テストから import 共用（二重実装ゼロ）。 | `grep` / import 確認 |
 | **AC-26** | ブラウザ実測（QA） | 純 CSS＋インライン SVG＋Lucide SVG のみで、ロイヤルコバルト背景・ゴールド二重枠・リベット・3Dキャンディボタン・リボン・光沢ドームネジ＋空きネジ穴を実装。 | スマホ・PC スクショ＋DOM/CSS |
 | **AC-27** | ブラウザ実測（QA） | 進捗バー・リアルタイム星予報ゲージ（`calcStars` 一致）・コンボ／物理状態バッジ・支点ヒンジリング・パーティクル／ポップアップが動作。 | 操作ログ＋スクショ |
-| **AC-28** | ブラウザ実測（QA） | 動的ゴースト表示（記号ON時は記号視認）が上層に描画され、タップ時シェイク＋理由トースト・状態不変。 | 操作ログ＋スクショ |
-| **AC-29** | ブラウザ実測（QA） | `.plate-path { pointer-events: none; }` 適用、回転・重なり後の全外せるネジがヒット遮蔽ゼロでタップ反応。 | CSS＋実ブラウザヒットテスト |
+| **AC-28** | ブラウザ実測（QA） | 半透明ゴースト表示廃止（`#layer-ghosts` / `.screw-ghost` DOM 非存在）。`isScrewCovered === true` のネジはノード・`aria-label`・色・記号が DOM 上に存在せず、`false` 遷移時に初めて表示・操作可能化。 | DOM 検査＋解放前後スクショ・操作ログ |
+| **AC-29** | ブラウザ実測（QA） | `.plate-path { pointer-events: none; }` 適用、重なり・回転後の板パスおよび背景落下中（`#layer-falling`）の離脱プレートで露出ネジのタップが遮蔽されないこと。 | CSS＋実ブラウザヒットテスト |
 | **AC-30** | ブラウザ実測（QA） | ステージ番号・残・手・ベスト、箱2・予告3・空き穴5、操作ボタン全種の表示・動作。 | スクショ・動作ログ |
 | **AC-31** | ブラウザ実測（QA） | 詰みモーダル・クリアモーダル（星1〜3・ステージ40終端無効化）・40面ステージ選択（未解放選択不可）動作。 | スクショ・動作ログ |
 | **AC-32** | ブラウザ実測（QA） | 通常時 `localStorage` 永続化（進行・ベスト・ミュート・記号）、例外モック時メモリ保持・破損JSON安全フォールバック。 | 実測ログ・Consoleエラー0 |
 | **AC-33** | ブラウザ実測（QA） | `390×844`・`1280×800`（＋`1280×720`）で崩れなし・`scrollHeight <= innerHeight`・横スクロールなし。 | 寸法実測値＋スクショ |
 | **AC-34** | ブラウザ実測（QA） | `390×844` プレイ画面上の全ネジ `.screw-hit`・操作ボタンが `getBoundingClientRect()` 幅・高 `>= 44px`（理論値 `44.98px`）。 | 計測値一覧ログ |
-| **AC-35** | ブラウザ実測（QA） | ぶら下がり・落下・乗っかり・連鎖・箱完成がフレーム再生され、再生中連打が入力ロックされ完了後解除。 | 連打操作ログ |
-| **AC-36** | ブラウザ実測（QA） | `prefers-reduced-motion: reduce` の `!important` リセットと JS 短縮・パーティクル省略が機能しロック破綻なし。 | CSS＋エミュレーションログ |
-| **AC-37** | ブラウザ実測（QA） | 1.2節コントラスト比（最低文字 `4.95:1`, UI `3.68:1`）と7色パレット準拠、記号切替 ON で全箇所に単色 SVG 記号表示。 | OFF/ON 比較スクショ |
+| **AC-35** | ブラウザ実測（QA） | ①`fallen` 板が `#layer-falling` で自然落下継続し下層露出ネジを完了前に即タップ可、②先行演出（箱完成・補充・連鎖・揺れ/着地）中の別有効ネジタップが `animGen`＋`flushPendingAnimation()` で確定同期・即処理、③同一ネジ連打・クリア/詰み確定後入力で二重加算・不整合ゼロ、④Undo/やり直し/ヒント/ステージ選択が演出中から即時応答。 | 連続タップ・連打・確定後入力・演出中ボタン操作ログ |
+| **AC-36** | ブラウザ実測（QA） | `prefers-reduced-motion: reduce` の `!important` リセットと JS 短縮（`#layer-falling` クローン・パーティクル・出現アニメ省略）が機能し即時操作応答が破綻しないこと。 | CSS＋エミュレーションログ |
+| **AC-37** | ブラウザ実測（QA） | 1.2節コントラスト比（最低文字 `4.95:1`, UI `3.68:1`）と7色パレット準拠、記号切替 ON で露出ネジ・箱・予告箱に単色 SVG 記号表示（非表示の覆われネジは DOM 上に記号も出力しない）。 | OFF/ON 比較スクショ＋DOM 検査 |
 | **AC-38** | ブラウザ実測（QA） | 外部音源0件、WebAudio 8種合成・コンボ音程シフト・ミュート保存、`navigator.vibrate` 安全ガードでエラー0。 | ネットワーク0・Console0 |
-| **AC-39** | 視覚証跡（QA） | ①初期、②ぶら下がり（`hanging`＋ヒンジリング）、③乗っかり（`resting`）、④クリアモーダル、⑤PC `1280×800`（＋スマホ `390×844`）の全スクショ取得。 | `docs/qa-log.md` 画像証跡 |
+| **AC-39** | 視覚証跡（QA） | ①初期（覆われたネジ非表示確認含む）、②ぶら下がり（`hanging`＋ヒンジリング）、③乗っかり（`resting`）、④クリアモーダル、⑤PC `1280×800`（＋スマホ `390×844`）の全スクショ取得。 | `docs/qa-log.md` 画像証跡 |
 | **AC-40** | 静的・配信確認 | vanilla HTML/CSS/JS（ES Modules）のみ、外部素材・CDN・フォント・Canvas・外部物理エンジン・広告・課金・ランキング等ゼロ、相対パス配信可。 | ファイル一覧・`grep`・HTTP 確認 |
 | **AC-41** | セキュリティ・衛生 | 外部API・個人情報・シークレット・個人絶対パス・TODO/FIXME・`console.log`・XSS リスクなし、Console エラー0。 | `grep`・Console・`docs/review.md` |
-| **AC-42** | 運用・文書 | `README.md` 必須3項目、単一ライター遵守、無承認削除なし、完了前判定通過後の承認済み再コミット＆`git push`（差分・ブランチ確認付き）。 | `README.md`・`git status/diff`・`gate-log.md` |
+| **AC-42** | 運用・文書 | `README.md` 必須3項目、単一ライター遵守、無承認削除なし、完了前判定（v3）通過後は**ローカルコミットのみで停止**し `git push` 未実行（ユーザー確認待ち・ES-01）。 | `README.md`・`git status/diff`・`gate-log.md`・リモート未 push 確認 |
 
 ---
 
-## 9. 実装ステップ（工程3：開発者向け実行手順）
+## 9. 実装ステップ（工程3：開発者向け v3 実行手順）
 
-1. **`js/geometry.js` 拡張**：`getLShapeDisjointRects`・`getPlateLocalPolygons`・`computePolygonMassProps`・`getPlateMassProperties`・`getPlateWorldPoint`・`toPlateLocalPoint`・`getPlateWorldPolygons`・`getScrewWorldPos` を追加し、`isPointInPlate` / `isScrewCovered` / `getCoveringPlates` を `pose` / `platePoses` 対応へ拡張（既存呼び出し互換維持）。
-2. **`js/physics.js` 新規作成**：3節仕様に従い、`initPhysics`・`poseFromPivot`・`clonePoses`・`settlePhysics`（SAT 衝突・摩擦・傾き・初期重なり除外 `ignorePlateIds`・連鎖落下・`free` 非残存・`recordFrames` 対応）を純粋 ES Module として実装。
-3. **`js/logic.js` 拡張**：`platePoses`・`comboCount`・`lastPhysicsTag` 保持、毎手 `settlePhysics` 呼び出し、静止状態限定スナップショット完全 Undo、`plateSwing`/`plateDrop`/`plateRest`/`plateFall` イベントと `frames` 返却、物理対応ヒント、`verifySolution` 物理対応を実装。
-4. **`tests/physics.test.mjs` 新規作成**＋`tests/geometry.test.mjs` / `tests/logic.test.mjs` 更新：AC-01〜AC-19 を網羅し `node --test` PASS 確認。
-5. **`tools/generate-stages.mjs` 更新 & `js/stages.js` 再生成**：`shelf_cascade` / `pendulum_gate` / `bars_weave`、物理込み逆算、`trials=25`、5.4節閾値フィルタを実装し、実行して全40面を再生成（バイト再現性・全帯通過確認）。
-6. **`tests/stages.test.mjs`・`tests/generator.test.mjs` 更新**：AC-20〜AC-25 を検証し全テスト PASS 確認。
-7. **`index.html`・`style.css`・`js/main.js` 全面リッチ刷新**：1節・7節仕様に従い、ロイヤルコバルト×ゴールド真鍮二重枠×リベット×3Dキャンディボタン×リボン×進捗バー×星予報ゲージ×コンボ／物理バッジ×光沢ドームネジ＋空きネジ穴＋支点ヒンジリング×パーティクル／ポップアップ×物理フレーム列再生×入力ロック×WebAudio 8種×`.plate-path { pointer-events: none; }`×`<svg role="group">`×`prefers-reduced-motion`（`!important`）×Bug 5 解消を実装。
-8. **`README.md` 更新 & 最終確認**：ローカル起動・物理対応ステージ再生成＆テスト手順・GitHub Pages 有効化手順を明記し、`node --test` 全 PASS とローカル HTTP 配信動作を確認。
+> 不変ファイル（`js/physics.js`・`js/stages.js`・`tools/generate-stages.mjs`・`js/geometry.js`・`js/logic.js`）のコア仕様・40ステージデータは変更しない。
+
+1. **`index.html` 更新**：`<g id="layer-ghosts"></g>` を削除し、`<g id="layer-plates"></g>` の直後・`<g id="layer-hinges"></g>` の直前に `<g id="layer-falling" class="falling-layer" pointer-events="none"></g>` を追加。
+2. **`style.css` 更新**：`.screw-ghost` / `.screw-ghost .screw-ring` を削除し、`.falling-layer` を `pointer-events: none;` 指定へ追加。新規露出ネジ用 `@keyframes screw-reveal`（`160ms`、`.screw-node.is-revealed .screw-visual`）を追加し、`prefers-reduced-motion: reduce`（`!important`）で即無効化されることを確認。
+3. **`js/main.js` 改訂（覆われネジ完全非表示＋非ブロッキング演出）**：
+   - `dom.layerGhosts` 削除・`dom.layerFalling` 追加。
+   - `createScrewVisual(colorIndex)`・`createScrewNode(screw)` から `covered` 引数・ゴースト分岐を削除。
+   - `renderBoard()` で `isScrewCovered(screw, activePlates, viewState.platePoses) === true` のネジはノード生成自体をスキップ（`coveredScrews` 配列と `#layer-ghosts` 描画ループを完全削除）。`prevVisibleScrewIds` 差分で新規露出ネジにのみ `.is-revealed` を付与（`reduced-motion` 時はスキップ）。
+   - `spawnFallingPlateAnim(plate, startPose, frames, durationMs)` を新設し、ネジ・`role="button"`・`data-screw-id` を含まない視覚専用クローンを `#layer-falling` に追加、独立 RAF＋安全タイマー＋`finished` 二重実行防止ガード（`activeFallingCleanups` 登録）で落下完了まで継続・自動除去。
+   - `spawnParticles` / `spawnPopup` / `spawnFlyingScrewFx` を `#layer-fx` 内独立自己完結化（`activeFxCleanups` 登録＋`finished` ガード）。
+   - `isAnimating` 全面入力ロックを削除し、`animGen` トークン・`activeSequence`・`flushPendingAnimation()`（`#layer-falling` / `#layer-fx` は保持して `viewState` を `gameState` へ確定同期）・`cancelAllAnimationsAndFx()`（全クリーンアップ実行＋両レイヤー全クリア）を導入。
+   - `handleScrewTap()` に `gameState.status !== "playing"` ガードと同一ネジ連打ガード（`!gameState.remainingScrewIds.includes(screwId)`）を追加。有効タップ時は先行演出があれば `flushPendingAnimation()` 後に `tapScrew` 実行、`fallen` 板は `#layer-plates` から即時除去→`#layer-falling` 独立落下へ移譲。
+   - `handleUndo()` / `handleRestart()` / `showStageSelectView()` / `loadStage()` から `isAnimating` ガードを削除し、冒頭で `cancelAllAnimationsAndFx()` を実行。`handleHint()` も `isAnimating` ガードを削除し、`activeSequence` 中なら `flushPendingAnimation()` 後にヒント提示。
+4. **自動テスト確認（`node --test`）**：既存全テスト（特に `AC-04` の防御的 `blocked (covered)` ガード・`AC-11` の動的覆い判定・`AC-20`〜`AC-24` の40ステージ不変検証）が全 PASS することを確認。
+5. **ローカル確認（および必要時の `README.md` 最小追記）**：ローカル HTTP 配信で `#layer-ghosts` / `.screw-ghost` 不在、覆われネジ非表示、`fallen` 板落下中の下層ネジ即タップ、演出中連続タップ・連打・確定後入力・ボタン即時応答、Console エラー0を確認（完了前判定通過後はローカルコミットのみで停止、`git push` は行わない＝ES-01）。
 
 ---
 
@@ -844,6 +899,8 @@ export const STAGES = [
 | ADR-06 | `settlePhysics` 終了時に `free` を必ず `resting` / `fallen` へ確定し Undo スナップショットへ残さない | `free` 中途状態を保存する | Undo 復元直後に勝手に板が落ち直す不整合を完全に防ぎ、100% 決定論的な巻き戻しを保証するため。 |
 | ADR-07 | 物理向けレイアウトを `shelf_cascade` / `pendulum_gate` / `bars_weave` の3系統に刷新 | v1 の3系統をそのまま流用 | `shelf_cascade` の下段受け板で落下乗っかり・連鎖落下を構造的に生み出し、全帯で物理指標の面白さを確保するため。 |
 | ADR-08 | `GENERATOR_META` に時刻・`elapsedMs` を含めない | 生成時刻を記録する | AC-24 の同一シード・バイト完全一致再現性を維持するため。 |
+| ADR-09 | **覆われたネジを DOM 非生成（`#layer-ghosts` 廃止）にし、`js/logic.js` の `blocked` ガードのみ維持する** | CSS `opacity: 0` や `display: none` で隠す | `aria-label`・記号・色・要素存在の事前漏洩を完全にゼロにしつつ、純粋ロジックの防御的仕様・単体テスト互換を守るため。 |
+| ADR-10 | **`#layer-falling` 独立背景落下＋`animGen` トークン＋`flushPendingAnimation()` を採用し全面入力ロックを廃止する** | 全演出完了待ちロック維持／先行演出を即破棄消去 | 落下中・演出中でも待ち時間ゼロで次の有効なネジを外せる爽快感と、落下中の板が後続タップで途中消去されない視覚品質・状態決定論性を両立するため。 |
 
 ---
 
@@ -854,7 +911,10 @@ export const STAGES = [
 - [x] システム境界での入力検証（`localStorage` JSON 読込の型・値域検証、CLI 引数バリデーション）
 - [x] XSS 防止（動的文字列は `textContent` / `setAttribute`、`innerHTML` 非連結）
 - [x] ローカル絶対パス・TODO・デバッグログ残存を実装コードへ混入させない設計
-- [x] `.plate-path { pointer-events: none; }` 必須・`<svg role="group">`・`prefers-reduced-motion`（`!important`）明記
+- [x] `.plate-path` / `.falling-layer` / `.fx-layer` に `pointer-events: none;` 必須・`<svg role="group">`・`prefers-reduced-motion`（`!important`）明記
+- [x] 覆われたネジ（`isScrewCovered === true`）の DOM 非生成・`#layer-ghosts`/`.screw-ghost` 廃止・事前漏洩ゼロ明記
+- [x] 全面入力ロック廃止・`#layer-falling` 独立落下・`animGen`＋`flushPendingAnimation()`・同一ネジ連打／確定後ガード・演出中ボタン即時応答明記
+- [x] v3 不変範囲（`js/physics.js`・`js/stages.js`・`tools/generate-stages.mjs`）および ES-01（`git push` 未承認・ローカルコミット停止）明記
 - [x] 全実装ステップ（9節）がファイルパス・関数名付きで実行可能
-- [x] `AC-01`〜`AC-42` 全42行が1行1IDで完全展開され検証可能
-- [x] 設計委任14項目・ゲート1申し送り事項・v1 残件（Bug 5 等）を全確定し、ES-05 未決事項ゼロ
+- [x] `AC-01`〜`AC-42` 全42行が1行1IDで完全展開され v3 要件と完全同期
+- [x] ES-05 未決事項ゼロ
