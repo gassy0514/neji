@@ -937,3 +937,45 @@
 - **Bug v2-5 [Low]**：中心点は上板外だが視覚円の一部が隣接上板縁と近接・わずかに重なる箇所（v3 では覆われネジ完全非表示によりゴースト重なり分は解消、`.plate-path { pointer-events: none; }` により操作遮蔽なし）
 
 > 解消済み（クローズ維持）：v1 `Bug 1`（Medium）, `Bug 2`（Medium）, `Bug 6`（Low）／ v2 `Bug v2-1`（High）
+
+
+---
+
+## v3 QA 差分再確認（工程5差し戻し修正 `必須-v3-1`：`7ac7dd8`）
+
+### 前提
+- 確認した入力・コマンド：`git show 7ac7dd8`、`node --check js/main.js`、`node --test`、`git status -sb`。
+- 対象コミット：`7ac7dd8`（`v3工程5差し戻し修正(必須-v3-1): showStageSelectViewでviewState確定同期と再描画`）。
+- 書き込み制限：`docs/qa-log.md` 末尾への追記のみ実施。既存記録・ソースコード・他役成果物は未変更。
+
+### 決めたこと
+- `git show 7ac7dd8` の変更が `js/main.js:1877-1879` の3行追加のみに厳格限定され、演出中ステージ選択→「プレイへ戻る」遷移時の表示不整合（`viewState` 未同期）を解消していることを確認した。
+- 構文チェック（`node --check js/main.js`）・自動テスト（`node --test` 全29件 PASS）・退行確認の結果に基づき、Critical **0** / High **0** / Medium **0** / Low **5** のまま、**総合判定を「合格」**とする。
+
+### 決めていないこと（未決事項）
+- **AC-42（ES-01：`git push` 可否のユーザー確認）**：`git status -sb` で `## main...origin/main [ahead 9]`（ローカルコミット停止・リモート未 push）。完了前判定通過後のユーザー確認待ち事項として継続。
+- **クロスブラウザ・実機確認（継続）**：隔離ヘッドレス Chrome のみ実測済み。Safari / Firefox / 実機確認は人間最終確認事項として継続。
+
+### サマリー（最新：v3 QA 差分再確認）
+- QA 種別：**差分再確認**（工程5必須指摘 `必須-v3-1` 修正確認）
+- 対象コミット：`7ac7dd8`（`origin/main` より ahead 9 / 未 push）
+- 完了条件（AC-01〜AC-42）集計：**42件中 合格 41 / 不合格 0 / ブロック（工程待ち・非不具合） 1（AC-42）**
+- 重大度別残件数：Critical **0** / High **0** / Medium **0** / Low **5**（`Bug v2-2`, `Bug v2-3`, `Bug v2-4`, `Bug v2-5`, `Bug v3-1`）
+- 総合判定：**合格**（退行なし・Low 残件5件は非ブロック）
+
+### 検証証跡
+- **差分確認（`git show 7ac7dd8`）**：`js/main.js:1877-1879` の3行追加のみ（他ファイル変更なし）。
+  ```js
+  function showStageSelectView() {
+    cancelAllAnimationsAndFx();
+  +  prevVisibleScrewIds = null;
+  +  viewState = cloneDisplayState(gameState);
+  +  renderAll();
+    closeModals();
+    renderStageGrid();
+    dom.playView.hidden = true;
+  ```
+  - `cancelAllAnimationsAndFx()` による演出停止・レイヤークリア直後に `prevVisibleScrewIds = null` で誤出現アニメを抑止し、`viewState = cloneDisplayState(gameState)` と `renderAll()` で確定状態へ同期描画する。演出途中にステージ選択を開いて `showPlayView()` で戻った際の表示ズレ・残存状態の不整合が解消されることをロジック確認。
+- **構文チェック（`node --check js/main.js`）**：**`SYNTAX OK`**（終了コード `0`）。
+- **自動テスト再実行（`node --test`）**：**`29 / 29 PASS`**（fail 0, cancelled 0, skipped 0, todo 0, duration `468.670708ms`）。
+- **リモート状態（`git status -sb`）**：`## main...origin/main [ahead 9]`（未 push・ES-01 停止維持）。
