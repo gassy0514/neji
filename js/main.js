@@ -1446,7 +1446,8 @@ async function playEventSequence(events, frames, prevViewState, gen) {
   const hasScrewMove = events.some((ev) => ev.type === "screwToBox" || ev.type === "screwToBuffer");
 
   let physicsSoundPlayed = false;
-  let physicsPlayed = false;
+  let physicsStarted = false;
+  let physicsPromise = null;
 
   const playPhysicsFeedback = (focusPlateId) => {
     if (physicsSoundPlayed) {
@@ -1476,6 +1477,34 @@ async function playEventSequence(events, frames, prevViewState, gen) {
       spawnParticles(com.x, com.y + 18, "#22D3EE", 8);
     }
   };
+
+  const startNonFallPhysics = (focusPlateId) => {
+    if (physicsStarted || !hasNonFallPhysics) {
+      return;
+    }
+    physicsStarted = true;
+    playPhysicsFeedback(focusPlateId);
+    physicsPromise = animatePhysicsFrames(frames, dPhysics, gen).then(() => {
+      if (gen !== animGen) {
+        return;
+      }
+      viewState.platePoses = cloneDisplayPoses(gameState.platePoses);
+      viewState.activePlateIds = gameState.activePlateIds.slice();
+      viewState.lastPhysicsTag = gameState.lastPhysicsTag;
+      renderAll();
+    });
+  };
+
+  const awaitPhysicsIfNeeded = async () => {
+    if (!physicsPromise) {
+      return;
+    }
+    const pending = physicsPromise;
+    physicsPromise = null;
+    await pending;
+  };
+
+  const firstNonFallEvent = physEvents.find((ev) => ev.type !== "plateFall") ?? physEvents[0];
 
   if (fallenIds.size > 0) {
     viewState.activePlateIds = viewState.activePlateIds.filter((id) => !fallenIds.has(id));
@@ -1522,6 +1551,9 @@ async function playEventSequence(events, frames, prevViewState, gen) {
       if (viewState.comboCount >= 2) {
         spawnPopup(startPt.x, startPt.y - 16, `COMBO ×${viewState.comboCount}!`, "#FFD24C");
       }
+      if (hasNonFallPhysics && firstNonFallEvent) {
+        startNonFallPhysics(firstNonFallEvent.plateId);
+      }
       await spawnFlyingScrewFx(ev.color, startPt, endPt, dFly);
       if (gen !== animGen) {
         return;
@@ -1548,6 +1580,9 @@ async function playEventSequence(events, frames, prevViewState, gen) {
 
       playSound("screw");
       vibrate(12);
+      if (hasNonFallPhysics && firstNonFallEvent) {
+        startNonFallPhysics(firstNonFallEvent.plateId);
+      }
       await spawnFlyingScrewFx(ev.color, startPt, endPt, dFly);
       if (gen !== animGen) {
         return;
@@ -1562,21 +1597,19 @@ async function playEventSequence(events, frames, prevViewState, gen) {
       ev.type === "plateRest" ||
       ev.type === "plateFall"
     ) {
-      if (!physicsPlayed) {
-        physicsPlayed = true;
-        playPhysicsFeedback(ev.plateId);
+      if (!physicsStarted) {
         if (hasNonFallPhysics) {
-          await animatePhysicsFrames(frames, dPhysics, gen);
-          if (gen !== animGen) {
-            return;
-          }
-          viewState.platePoses = cloneDisplayPoses(gameState.platePoses);
-          viewState.activePlateIds = gameState.activePlateIds.slice();
-          viewState.lastPhysicsTag = gameState.lastPhysicsTag;
-          renderAll();
+          startNonFallPhysics(firstNonFallEvent ? firstNonFallEvent.plateId : ev.plateId);
+        } else {
+          physicsStarted = true;
+          playPhysicsFeedback(ev.plateId);
         }
       }
     } else if (ev.type === "boxComplete") {
+      await awaitPhysicsIfNeeded();
+      if (gen !== animGen) {
+        return;
+      }
       completingBoxIndex = ev.boxIndex;
       playSound("boxComplete");
       vibrate([18, 25, 18]);
@@ -1590,6 +1623,10 @@ async function playEventSequence(events, frames, prevViewState, gen) {
       viewState.boxes[ev.boxIndex] = null;
       renderBoxes();
     } else if (ev.type === "boxEnter") {
+      await awaitPhysicsIfNeeded();
+      if (gen !== animGen) {
+        return;
+      }
       if (viewState.queue.length > 0 && viewState.queue[0] === ev.color) {
         viewState.queue.shift();
       }
@@ -1624,6 +1661,10 @@ async function playEventSequence(events, frames, prevViewState, gen) {
       renderBoxes();
       renderHud();
     } else if (ev.type === "clear") {
+      await awaitPhysicsIfNeeded();
+      if (gen !== animGen) {
+        return;
+      }
       updateClearRecord(currentStage.id, ev.moves, ev.stars);
       playSound("clear");
       vibrate([30, 40, 30, 40, 60]);
@@ -1632,6 +1673,10 @@ async function playEventSequence(events, frames, prevViewState, gen) {
       renderAll();
       showClearModal(ev);
     } else if (ev.type === "deadlock") {
+      await awaitPhysicsIfNeeded();
+      if (gen !== animGen) {
+        return;
+      }
       playSound("blocked");
       vibrate([35, 30, 35]);
       viewState = cloneDisplayState(gameState);
@@ -1639,6 +1684,8 @@ async function playEventSequence(events, frames, prevViewState, gen) {
       showDeadlockModal(ev.message);
     }
   }
+
+  await awaitPhysicsIfNeeded();
 }
 
 async function handleScrewTap(screwId) {
