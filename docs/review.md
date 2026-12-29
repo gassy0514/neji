@@ -560,3 +560,74 @@
 - セキュリティ・衛生・個人パス `grep`: 0 hits
 - `node --test tests/geometry.test.mjs tests/physics.test.mjs tests/logic.test.mjs tests/stages.test.mjs`: `tests 28 / pass 28 / fail 0 / duration_ms 401.031`
 - ライセンスファイル確認: `.agents/skills/frontend-design/LICENSE.txt` (`10174` bytes)
+
+---
+
+# コードレビュー結果 — ねじはずし工房（v3 UX 改善 / 工程5：レビュー 2周目）
+
+## 前提
+
+### 読込・確認済み入力
+- 差分確認：`git diff fb7df93..HEAD -- ':!docs'` および `git diff --stat fb7df93..HEAD -- ':!docs'`
+- 実装箇所：`js/main.js:1870-1895`（特に `:1875-1885` `showStageSelectView()`）
+- QA 証跡：`docs/qa-log.md:944-981`（v3 QA 差分再確認結果：`node --check js/main.js` `SYNTAX OK`、`node --test` `29 / 29 PASS`、`468.670708ms`）
+- 制約遵守：既存 v1/v2/v3 1周目レビュー記録を保持したまま `docs/review.md` 末尾への追記のみ実施。ソースコード・他役成果物は未編集、`/tmp` 等にも一時ファイルを作成していない。
+
+### 対象コミット
+- `991f658`（`HEAD -> main`、必須-v3-1 修正コミット `7ac7dd8`＋QA 差分再確認コミット `991f658` を含む、`origin/main` `218ee10` より ahead 10 / 未 push）
+
+## 決めたこと
+
+- **総合判定**: **承認**
+- **判定理由**:
+  1. v3 レビュー 1周目唯一の必須指摘（**必須-v3-1**：`showStageSelectView()` / `cancelAllAnimationsAndFx()` における `viewState` 確定同期・再描画欠落）が、コミット `7ac7dd8` にて `js/main.js:1877-1879` の最小3行追加（`prevVisibleScrewIds = null;`, `viewState = cloneDisplayState(gameState);`, `renderAll();`）で的確に解消されていることを確認した。
+  2. `prevVisibleScrewIds = null;` により復帰時の誤出現アニメも抑止され、`handleUndo` / `handleRestart` / `loadStage` 側への不要な二重描画や副作用もゼロである。
+  3. 構文チェック（`node --check js/main.js` 終了コード `0`）および QA 差分再確認（`docs/qa-log.md:980`：`node --test` **29 / 29 PASS**・退行なし）を確認した。
+  - 以上より、必須指摘 **0 件** として **承認** する。任意指摘（v3 新規 4 件＋v2 継続残件）は非ブロック残件として引き継ぐ。
+
+## 決めていないこと（未決事項）
+
+- **クリア／詰み確定タップ直後にステージ選択へ遷移→「プレイへ戻る」した場合のモーダル再提示要否**：`viewState` 同期（必須-v3-1）により盤面整合性は解消済み。キャンセル時に遅延モーダル／`updateClearRecord` 実行を抑止する現行挙動を維持するか、復帰時にモーダル再提示するかは人間・設計者判断事項とする（非ブロック）。
+- **任意指摘（任意-v3-1〜任意-v3-4 および v2 継続残件）の採否**：非ブロック残件として人間判断に委ねる。
+- **ES-01（`git push` 可否）**：v3 改訂依頼には `git push` の明示指示がないため、完了前判定通過後もローカルコミットのみで停止し、ユーザー承認を待つ。
+
+## サマリー（v3 レビュー 2周目）
+
+- レビュー周回数: **2 周目**（v3 UX 改善）
+- 必須指摘件数: **0 件**（1周目必須-v3-1：**解消済み**） / 任意指摘件数: **4 件**（新規・非ブロック。v2 継続残件も非ブロック）
+- 概要: 1周目からのコード差分は `js/main.js:1877-1879` の3行追加のみで意図どおり最小限。演出中ステージ選択→「プレイへ戻る」時の `viewState` 乖離が解消され、セキュリティ・コード衛生・アクセシビリティ・テスト全件 PASS のいずれも退行なしであることを確認した。
+
+---
+
+## 1周目必須指摘の解消確認
+
+| ID | 場所 | 1周目状況 | 2周目確認結果・証跡 | 判定 |
+|---|---|---|---|---|
+| **必須-v3-1** | `js/main.js:1875-1885`（追加行 `:1877-1879`） | `showStageSelectView()` / `cancelAllAnimationsAndFx()` に `viewState` 確定同期・再描画が欠落し、演出中離脱→復帰で `gameState` と画面表示が乖離 | `git diff fb7df93..HEAD -- ':!docs'` で `js/main.js:1877-1879` の **3行追加のみ**（`prevVisibleScrewIds = null;`, `viewState = cloneDisplayState(gameState);`, `renderAll();`）を実測確認。`node --check js/main.js` 終了コード `0`、`docs/qa-log.md:980` にて `node --test` **29 / 29 PASS**（`468.670708ms`・退行なし）を確認。 | **解消（クローズ）** |
+
+## 任意指摘（非ブロック残件・変更なし）
+
+1周目記録の以下をそのまま非ブロック残件として維持する（詳細は v3 レビュー 1周目節を参照）。
+- **任意-v3-1**：`physicsPromise.then` で付与した `.is-revealed`（`160ms`）が直後の `finally` の `renderAll()` で途中切断される（`js/main.js:921-922, 931, 1490-1498, 1726-1732`）
+- **任意-v3-2**：`waitMs()` と `animatePhysicsFrames()` のタイマー/RAF がキャンセル集合未登録（`gen !== animGen` ガードで安全・リークなし）
+- **任意-v3-3**：`handleUndo()` で `undo(gameState)` が `null` を返した際の防御順序（`js/main.js:1736-1743`）
+- **任意-v3-4**：`README.md:5` の見出し `## 特徴（v2）` の更新（QA `Bug v3-1` 整合）
+- **v2 継続残件**：`任意-v2-1, v2-2, v2-4, v2-5, v2-6, v2-7, v2-8`（`任意-v2-3` は v3 で解消済み）
+
+## セキュリティ確認結果（v3 レビュー 2周目）
+
+- 1周目からのコード変更は `js/main.js:1877-1879` の3行（内部状態コピーと既存 `renderAll()` 呼び出し）のみであり、1周目の全件 PASS 結果から退行なし。
+  - シークレット露出チェック: **PASS**
+  - 外部通信・外部素材・CDN なし: **PASS**
+  - XSS 対策・コード衛生: **PASS**
+  - 入力検証: **PASS**
+  - 公開禁止情報・個人パス混入なし: **PASS**
+  - 依存パッケージ脆弱性: **PASS**
+  - ライセンス・出典表示の保持: **PASS**
+
+## 設計・要件・事実一致チェック結果（v3 レビュー 2周目）
+
+- [x] 変更差分が `js/main.js:1877-1879` の3行追加のみ（無断スコープ追加なし・不変ファイル無変更）
+- [x] **必須-v3-1 解消確認済み**（`showStageSelectView()` での `viewState` 確定同期・`renderAll()`・誤出現アニメ抑止）
+- [x] `node --check js/main.js` OK・QA 差分再確認 `node --test` `29 / 29 PASS`
+- [x] `docs/brief.md` 改訂依頼 v3 の事実と一致・ローカルコミット停止（`ahead 10` / 未 push）・公開禁止情報混入なし
