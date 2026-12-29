@@ -234,3 +234,165 @@
 - [x] 設計の意図との一致・無断スコープ追加なし（`git diff 44e0c21..HEAD -- ':!docs'` が `style.css:370` 1行のみ）
 - [x] `docs/brief.md` の事実と一致・公開禁止情報混入なし
 - [x] **必須-1 解消確認済み**（`135 / 135 = 100%` ヒット、`node --test` 20/20 PASS）
+
+
+---
+
+# コードレビュー結果 — ねじはずし工房（v2 仕様改訂 / 工程5：レビュー 1周目）
+
+## 前提
+
+### 読込済み入力ファイル（全文確認済み）
+すべて `/Volumes/RHSSD/02_開発/neji` 内のファイルを作業開始前に列挙・全文確認した。
+- `.agents/agents/reviewer.md`
+- `docs/brief.md`（依頼ブリーフ正本・v2 改訂依頼264〜270行含む）
+- `docs/requirements.md`（v2 承認済み・AC-01〜AC-42）
+- `docs/design.md`（v2 承認済み・1〜11章）
+- `docs/qa-log.md`（v2 QA 1周目・2周目完了記録まで）
+- v2 変更／新規ファイル一式：
+  - `js/physics.js`（943行・新規）
+  - `js/geometry.js`（782行）
+  - `js/logic.js`（633行）
+  - `js/main.js`（1,611行）
+  - `js/stages.js`（冒頭 `GENERATOR_META` および全40ステージに対する読み取り専用 Node 検証）
+  - `tools/generate-stages.mjs`（1,043行）
+  - `index.html`（351行）
+  - `style.css`（1,317行）
+  - `tests/physics.test.mjs`（236行・新規）
+  - `tests/geometry.test.mjs`（176行）
+  - `tests/logic.test.mjs`（404行）
+  - `tests/stages.test.mjs`（208行）
+  - `tests/generator.test.mjs`（37行）
+  - `README.md`（112行）
+
+### 検証対象・制約
+- 対象コミット：`e809ffb`（`main`、レビュー開始前 `git status --short` クリーン）。`origin/main` は `704696e`（v1）。
+- 使用コマンド：`find`, `ls`, `git status`, `git log`, `git diff --stat`, `grep`, `node --test`（一時ディレクトリ不使用4ファイル）, 読み取り専用 `node --input-type=module -e` 検証のみ。`/tmp` 等へのファイル作成も一切行っていない。
+- 注記：`tests/generator.test.mjs` は `os.tmpdir()` に一時フォルダを作成するため本レビュー内では未実行（`docs/qa-log.md:454, 681-691` の `29 / 29 PASS` 証跡およびコード精読で確認）。
+- 単一ライター原則に従い、既存 v1 レビュー記録（1〜236行目）を保持したまま `docs/review.md` 末尾への追記のみ実施。ソースコード・他役成果物・`.agents/` は未編集。
+
+## 決めたこと
+
+- **総合判定**: **承認**
+- **判定理由**:
+  1. v2 設計（`docs/design.md`）・要件（`docs/requirements.md` AC-01〜AC-42）・改訂依頼 v2（`docs/brief.md:264-270`）との一致を確認し、無断スコープ追加（実広告・課金・ガチャ・ランキング・アイテム・時間制限・外部物理エンジン・Canvas・外部素材）は 0 件だった。
+  2. `js/geometry.js` および `js/physics.js` は DOM / 時刻 / `Math.random` 非依存の単一モジュールとして生成・本体・テストから共用され、二重実装はない。
+  3. 読み取り専用 Node 全件検証（全40ステージ・計 `1,290` 手＋全手 Undo 復元＋計800回ランダムプレイアウト）で `badPoseCount: 0`（NaN/Infinity なし）, `freeStateCount: 0`, `asymIgnoreCount: 0`, `undoMismatchCount: 0`, `realFloatingHits: 0` を確認した。
+  4. QA 1周目 High 指摘（Bug v2-1：初期バッジ表示・コントラスト違反）が `style.css:114-118`（`[hidden] { display: none !important; }`）と `index.html:99-100` で最小・確実に修正されていること、および `.plate-path { pointer-events: none; }`（`style.css:686`）・`<svg role="group">`（`index.html:125`）・`prefers-reduced-motion: reduce` `!important`（`style.css:1310-1317`）の実装を確認した。
+  5. セキュリティチェック全件 PASS・外部通信/CDN/XSS/公開禁止情報/TODO/FIXME/`console.log` すべて 0 件・`LICENSE.txt` 保持を確認した。
+  - 以上より **必須指摘 0 件 / 任意指摘 8 件** として **承認** する。
+
+## 決めていないこと（未決事項）
+
+- **任意指摘（任意-v2-1〜任意-v2-8）の採否**：非ブロック残件として、必要に応じた次期改善時に人間判断に委ねる。
+- **クロスブラウザ（Safari / Firefox / 実機 iOS・Android）および WebAudio 実聴確認**：QA 未決事項のとおり、隔離ヘッドレス Chrome 外での確認は人間による最終確認事項とする。
+- **承認済み ES-01（再コミット＆`git push`）**：ユーザーから改訂依頼 v2（`docs/brief.md:264-267`）にて明示承認済み。完了前判定（`approver`）通過後に差分・対象ブランチを確認したうえで指揮者が実行する。
+
+## サマリー（v2 レビュー 1周目）
+
+- レビュー周回数: **1 周目**（v2 仕様改訂）
+- 必須指摘件数: **0 件** / 任意指摘件数: **8 件**
+- 概要: v2 の核である決定論的2D剛体物理エンジン（`js/physics.js`）と動的覆い判定・完全 Undo・物理込みステージ再生成・ロイヤルコバルト×ゴールド真鍮リッチ UI は、いずれも設計書どおり高水準で実装されている。NaN/Infinity・`free` 残存・非対称 `ignorePlateIds`・Undo ズレはいずれも 0 件で、必須セキュリティ・コード衛生・アクセシビリティ基準も満たしている。完了をブロックする問題はなく、潜在エッジケース・防御的コーディング・軽微テスト整理・UI 視認性補強を任意指摘 8 件として記録する。
+
+---
+
+## 必須指摘（修正必須）
+
+- **指摘なし（0 件）**
+
+---
+
+## 任意指摘（改善提案・任意）
+
+### 任意-v2-1: `js/physics.js` の `wakeDependents` が1段伝播のため、2段積み板で支え板が再着地した際の潜在エッジケース
+- **場所**: `js/physics.js:574-590`（呼び出し元：`js/physics.js:685, 730`）
+- **観点**: Architecture / 物理エッジケース堅牢性
+- **提案内容**: `settlePhysics` 冒頭（`js/physics.js:511-536`）の `wakeQueue` は BFS で多段伝播するが、シミュレーションループ内の `wakeDependents(supportId)` は1段下のみを起床させている。人工的な5板構成（すでに `hanging` の支え板がさらに傾き、その上の `mid` が `fallen` せず再着地した場合）で上段 `top` が `resting` のまま静止するケースを再現した（`top.ty` 不変・`chainDroppedPlateIds` 未登録）。なお、**同梱40ステージ全件の解順再生および800回のランダムプレイアウトでは発生 0 件（`realFloatingHits: 0`）** であり実害は確認されていない。将来の堅牢化として、`wakeDependents` を `wakeQueue` 同様にキュー伝播（多段起床）へ統一すると構造的な一貫性が高まる。
+
+### 任意-v2-2: モーダル内 `Tab` フォーカストラップおよび一覧戻り時のフォーカス復元未実装
+- **場所**: `js/main.js:1181-1197`, `js/main.js:1585-1588`（関連：`docs/design.md:352` vs `:767`）
+- **観点**: Accessibility / 設計書微整合
+- **提案内容**: `docs/design.md:352` の変更内容欄には「モーダル内フォーカストラップ補助」と記載されている一方、同 `:767` および実装は `role="dialog"`, `aria-modal="true"`, 開閉時のフォーカス移動／復元（`lastFocusedBeforeModal`）までとなっている。将来的な改善として、モーダル表示中の `Tab` / `Shift+Tab` ループ制御と、`showPlayView()` で `dom.btnOpenSelect.focus()` を呼ぶ復元処理を追加するとキーボード操作性がさらに向上する。
+
+### 任意-v2-3: `spawnParticles` に `finished` 完了ガードがない
+- **場所**: `js/main.js:1014-1036`
+- **観点**: Performance / コード一貫性
+- **提案内容**: `animateFlyingScrew`（`js/main.js:1070-1116`）および `animatePhysicsFrames`（`js/main.js:1152-1178`）には `finished` フラグによる `rAF` / `setTimeout` 二重完了防止があるが、`spawnParticles` にはない。`setTimeout` 側で `group.remove()` した直後にも残り数フレームだけ非表示要素の属性更新が走る可能性がある（メモリリークや動作不良はなし）。`finished` フラグを追加すると他アニメーション関数と一貫する。
+
+### 任意-v2-4: `querySelector` セレクタ補間の防御的エスケープ
+- **場所**: `js/main.js:966`, `js/main.js:1129`
+- **観点**: Security / Architecture（防御的コーディング・v1 任意-6 継続）
+- **提案内容**: 現状の `screwId` / `plateId` は静的 `js/stages.js` 由来の `"s0"` / `"p0"` のみで問題ないが、将来の ID 形式変更に備え `CSS.escape(...)` を使うか `dataset` 比較で検索するとより堅牢になる。
+
+### 任意-v2-5: `getCoveringPlates` / `isScrewCovered` の `ownerZ` 解決重複と CLI 空白引数ガード
+- **場所**: `js/geometry.js:488-543`, `tools/generate-stages.mjs:183, 193, 199, 209, 223`
+- **観点**: Architecture / 保守性（v1 任意-7 継続）
+- **提案内容**: `getCoveringPlates` と `isScrewCovered` で `ownerZ` 解決処理が重複しているためヘルパー関数 `resolveOwnerZ(screw, activePlates)` へ抽出できる。また `parseArgs` の空文字チェックは `next === ""` のみのため、`"   "`（空白のみ）を渡した場合 `Number("   ") === 0` として受理される。`next.trim() === ""` を確認するとより厳密になる。
+
+### 任意-v2-6: `tests/geometry.test.mjs` で異なる形状の `massProps` を渡している箇所の整理
+- **場所**: `tests/geometry.test.mjs:129-130`
+- **観点**: Testing / 可読性
+- **提案内容**: `const worldPolys = getPlateWorldPolygons(rect, pose, lMass);` では `rect`（12頂点単一ポリゴン）に対して `lPlate` の `lMass`（2矩形）を渡している。`getPlateWorldPolygons` が第3引数 `massProps` を優先する実装のテストとして意図的とも読めるが、`getPlateWorldPolygons(lPlate, pose, lMass)` とするかテストコメントで意図を明記すると読解性が上がる。
+
+### 任意-v2-7: UI 視認性・極小端末タップ領域の微調整候補（QA Bug v2-2〜v2-5 整合）
+- **場所**: `style.css:397-410`, `style.css:994-997`, `style.css:1112-1139`
+- **観点**: Accessibility
+- **提案内容**:
+  - クリアモーダル獲得星（`#FFD24C`）vs アイボリー背景（`#FFF8E7`）＝ `1.36:1`（QA Bug v2-2）：濃い真鍮色の細い `stroke` を添えると輪郭がより際立つ。
+  - 進捗バー 1〜54% 中間域の `#FFFFFF` vs `#22D3EE` ＝ `1.81:1`（QA Bug v2-3、`text-shadow` 補助あり・`>= 55%` は `9.02:1`）。
+  - 参考幅 `360×740` での最小ネジタップ領域 `39.60px`（QA Bug v2-4、主保証 `390×844` は `44.98px`・`1280×800` は `67.66px` で合格）。
+  - 中心点は上板外だが視覚円外周が隣接上板とわずかに重なる箇所（QA Bug v2-5、`style.css:686` `.plate-path { pointer-events: none; }` かつ `hitTest 144/144 (100%)` で操作遮蔽ゼロ）。
+
+### 任意-v2-8: アニメーション中の記号切替時の1フレーム再描画ちらつき防止
+- **場所**: `js/main.js:1481-1485`, `js/main.js:1593`
+- **観点**: UX / パフォーマンス
+- **提案内容**: `handleToggleSymbols` は `isAnimating` 中も押下可能で `renderAll()` を呼ぶため、物理フレーム再生中に記号切替すると一時的に `viewState.platePoses`（移動前ポーズ）で板 DOM が再生成され、次の `rAF` でフレーム位置へ戻る1フレームちらつきが生じ得る（クラッシュや状態不整合はなし）。`handleUndo` 等と同様に `if (isAnimating) return;` とするか、次回描画まで遅延反映してもよい。
+
+---
+
+## 観点別レビュー所見（指摘なしの観点を含む）
+
+- **セキュリティ**: **指摘なし**（下記セキュリティチェックリスト全件 PASS）。
+- **パフォーマンス**: 大規模ゲームではないため全40面・最大45ネジ/10板で極めて高速（`node --test` の40面全物理込み再生が `282ms`）。`AudioContext` 単一再利用、`toastTimer` クリア、物理 `recordFrames: false` 高速モード、`MAX_UI_FRAMES = 24` 間引きも適切。軽微な一貫性改善のみ任意-v2-3, v2-8 に記載。
+- **アーキテクチャ・保守性**: `js/geometry.js`・`js/physics.js` の単一モジュール共用（二重実装なし）、UI/DOM/時刻/`Math.random` 非依存（`grep` 0件）、`js/logic.js` の不変状態遷移・イベント列＋フレーム列設計、`clonePoses` と `settlePhysics` 末尾の `"free"` 強制確定ガード、双方向 `ignorePlateIds` による初期重なり非爆発、Undo 完全復元（全40面・1,290手で不一致0件）はいずれも非常に高品質。軽微提案のみ任意-v2-1, v2-4, v2-5 に記載。
+- **テスト品質**: `tests/geometry.test.mjs`, `tests/physics.test.mjs`, `tests/logic.test.mjs`, `tests/stages.test.mjs` の計 **28 / 28 PASS**（`352.28ms`、`tests/generator.test.mjs` を含めた QA 実行結果は `29 / 29 PASS`）。`fixed` / `hanging`（支点誤差・衝突停止） / `resting` / 傾き滑り / `fallen` / 連鎖落下 / 動的覆い両方向 / `ignorePlateIds` / `free` 非残存 / 決定論性 / 完全 Undo / 全40面物理込み可解性 / 物理指標閾値まで網羅されている。任意-v2-6 のみ記載。
+- **アクセシビリティ**: `.plate-path { pointer-events: none; }`（`style.css:686`）、`<svg id="board-svg" role="group" aria-label="パズル盤面">`（`index.html:125`）、`[hidden] { display: none !important; }`（`style.css:114-118`）、`prefers-reduced-motion: reduce` `!important`（`style.css:1310-1317`）、7色色覚多様性パレット＋単色 SVG 幾何記号切替、`:focus-visible` フォーカスリング、`aria-live="polite"` を確認。軽微改善提案のみ任意-v2-2, v2-7 に記載。
+
+---
+
+## セキュリティ確認結果（v2）
+
+- **シークレット露出チェック**: **PASS**（`API_KEY` / `SECRET` / `PASSWORD` / `TOKEN` / `PRIVATE KEY` 該当 0 件）
+- **外部通信・外部素材・CDN なし**: **PASS**（`fetch` / `XMLHttpRequest` / `WebSocket` / `EventSource` / `sendBeacon` / `@import` / `@font-face` いずれも 0 件。`http(s)://` 一致は `index.html:7` SVG data URI、`js/main.js:20` `SVG_NS`、`README.md:61, 112` 例示 URL のみ。`url(...)` はすべて SVG 内部 `#pattern-*` / `#grad-screw-*` / `#plate-shadow-*` 参照のみ）
+- **XSS 対策・コード衛生**: **PASS**（`innerHTML` / `outerHTML` / `document.write` / `insertAdjacentHTML` / `eval` / `new Function` / `TODO` / `FIXME` / `console.log` / `console.debug` いずれも 0 件。`js/main.js` は `textContent` / `createElementNS` / `setAttribute` で安全描画）
+- **入力検証**: **PASS**（`js/main.js:70-107` `sanitizeSave` の型・値域検証＋`111-139` 全 `localStorage` 読み書き `try/catch` フォールバック、`tools/generate-stages.mjs:170-238` CLI 引数検証）
+- **公開禁止情報・個人パス混入なし**: **PASS**（対象ソース・`js/stages.js`・`README.md` 内に `/Users/`, `/Volumes/`, `gassy0514` 等 0 件）
+- **依存パッケージ脆弱性**: **PASS**（外部依存パッケージ 0 件・vanilla ES Modules のみ）
+- **ライセンス・出典表示の保持**: **PASS**（`.agents/skills/frontend-design/LICENSE.txt`［Apache License 2.0, `10,174` bytes］の実在、および `.agents/agents/*.md`・`.agents/skills/frontend-design/SKILL.md` の出典・MIT / Apache 2.0 表記保持を確認）
+- **認証・認可 / CORS / CSP / SQLi**: **N/A**（バックエンド・DB・外部 API・アカウント機能なし）
+
+---
+
+## 設計・要件・事実一致チェック結果（v2）
+
+- [x] `docs/design.md`（v2）の全8実装ステップが意図どおり実装済み
+- [x] 要件・設計にない無断スコープ追加なし（`<canvas>` / `matter.js` / `box2d` / `planck` / 広告 / 課金 / ガチャ / ランキング / 時間制限 すべて 0 件）
+- [x] 単一モジュール共用（`js/geometry.js`, `js/physics.js` を生成・本体・テストで import 共用、二重実装なし）
+- [x] `js/geometry.js`, `js/physics.js`, `js/logic.js` が DOM / 時刻 / `Math.random` 非依存
+- [x] `js/physics.js` の決定論性・ループ上限（`MAX_PHYSICS_STEPS = 180`）・速度クランプ・`free` 非残存ガード・双方向 `ignorePlateIds` 安全性・Undo 完全復元（40面・1,290手 `badPoseCount: 0, freeStateCount: 0, asymIgnoreCount: 0, undoMismatchCount: 0`）
+- [x] `GENERATOR_META` に時刻・`elapsedMs` 不含（`seed: 20261229, trials: 25, band: "all", limit: null, totalTries: 278`）
+- [x] レイアウト型3系統分散（`shelf_cascade: 13`, `pendulum_gate: 14`, `bars_weave: 13`）・板形状3種のみ（`nonBarRot: 0`, `badPlateCounts: 0`）・素材5種（`darkWood:53, lightWood:58, midWood:52, slate:46, metal:57`）・`chainDropCount > 0` が 31/40 面
+- [x] `style.css:114-118` `[hidden] { display: none !important; }`（QA Bug v2-1 解消）・`style.css:686` `.plate-path { pointer-events: none; }`・`index.html:125` `<svg role="group">`・`style.css:1310-1317` `prefers-reduced-motion` `!important`
+- [x] `README.md` 必須3項目（ローカル起動・物理対応ステージ再生成＆テスト・GitHub Pages 有効化）記載済み
+- [x] `docs/brief.md`（改訂依頼 v2 含む）の事実と一致・公開禁止情報混入なし
+
+---
+
+## 検証コマンド・参考ログ要約（v2）
+
+- `git status --short`: クリーン（レビュー開始前）
+- `git log --oneline -n 10`: `e809ffb`（v2 QA 2周目）← `8af6f2d`（Bug v2-1 修正）← `fa099af`（v2 QA 1周目）← `e941469`（v2 実装）← `7c746f7`（v2 設計）← `63dd2de`（v2 要件）← `23c9c10`（v2 ブリーフ）← `704696e`（v1 `origin/main`）
+- `node --test tests/geometry.test.mjs tests/physics.test.mjs tests/logic.test.mjs tests/stages.test.mjs`: `tests 28 / pass 28 / fail 0 / duration_ms 352.279625`
+- `grep` 純粋モジュール隔離（`js/geometry.js`, `js/physics.js`, `js/logic.js`）: `DOM_AND_TIME_CLEAN`
+- 読み取り専用 Node 全40面物理＋全手 Undo 検証: `{"totalSteps":1290,"badPoseCount":0,"freeStateCount":0,"asymIgnoreCount":0,"undoMismatchCount":0}`
+- 読み取り専用 Node 浮遊プレート検証（解順40面＋ランダム各20回）: `realFloatingHits: 0`
