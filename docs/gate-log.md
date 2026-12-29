@@ -797,3 +797,87 @@
 ### 引き継ぎ・申し送り（自動承認時）
 - 非ブロック残件（実装時留意メモ）: 現行 `js/main.js:592-594` の `renderHud()` 内で `dom.btnUndo.disabled` / `dom.btnHint.disabled` / `dom.btnRestart.disabled` が `isAnimating` を参照しているため、工程3（実装）の「`isAnimating` 全面入力ロックを削除」（`docs/design.md:882`）に際して併せて `isAnimating` 条件を削除すること（`gameState.history.length === 0` と `gameState.status !== "playing"` のみ残す）。
 - 人間承認待ちの不可逆操作（**ES-01**）: **`git push`**（改訂依頼 v3 に明示指示なし。完了前判定 v3 通過後はローカルコミットのみで停止し、ユーザーの明示承認を待つ。新規リポジトリ作成・履歴改変・GitHub Pages 設定変更等も同様）。
+
+
+---
+
+## ゲート判定記録 — 完了前判定（v3）（1 周目）
+
+### 前提
+- 対象ゲート・周回数: 完了前判定（v3） / 1 周目
+- ブランチ / コミットハッシュ: `main` / `0f567df`（`0f567dfef995d6e7d0be8817c795fa224d2e16a6`）※`origin/main` は `218ee10`（`218ee1081f7e2d72e63f5a316cb060988e523a1f`、ahead 11 / ローカルコミット停止・未 push）
+- 確認した入力ファイル・正本:
+  - `.agents/agents/approver.md`
+  - `.agents/agents/references-gate-criteria.md`
+  - `docs/brief.md`（正本：277行、末尾272〜277行目「改訂依頼 v3（2026-12-29）」含む）
+  - `docs/requirements.md`（v3 承認済み：449行）
+  - `docs/design.md`（v3 承認済み：920行）
+  - `docs/qa-log.md`（v3 QA 1周目＋`必須-v3-1` 差分再確認：981行）
+  - `docs/review.md`（v3 レビュー 1〜2周目承認：633行）
+  - `docs/gate-log.md`（既存 v1・v2・v3 ゲート1〜2記録：799行）
+  - 読み取り照合対象：`index.html`（351行）, `style.css`（1,319行）, `js/main.js`（1,913行）, `README.md`（113行）, 不変ファイル群（`js/physics.js`, `js/geometry.js`, `js/logic.js`, `js/stages.js`, `tools/generate-stages.mjs`, `tests/*`）, `.agents/skills/frontend-design/LICENSE.txt`
+
+### 決めたこと
+- 判定結果: **自動承認**
+- 判定理由要約: 完了前判定（v3）に適用される全ハードゲート（HG-01〜HG-11）を実測証跡付きで満たし、停止を要するエスカレーション条件（ES-01〜ES-08）への該当もゼロであるため、`AA-01`〜`AA-05` に基づき自動承認とする。QA 最新残件は Critical **0** / High **0** / Medium **0** / Low **5**（`AC-42` は ES-01 未承認・`git push` 確認待ちの工程待ち）、Reviewer 最新残件は必須 **0**（`必須-v3-1` 解消済み）/ 任意 新規 **4**（＋v2 継続 **7**）につき、`HG-09` の確定ルールにより非ブロック残件を記録して通過させる。なお **ES-01（`git push`）は未承認のため、ローカルコミットのみで停止してユーザーへプッシュ可否を確認する**。
+
+### 決めていないこと（未決事項）
+- 完了前判定（v3）をブロックする未決事項: **なし**
+- 人間承認待ちの不可逆操作（**ES-01**・未承認／自動承認対象外・ローカルコミットのみで停止して明示承認待ち）:
+  - **`git push`**（改訂依頼 v3 `docs/brief.md:272-277` には `git push` の明示指示がない。v2 での承認は v2 完了時点で消化済みのため、絶対に push せずユーザーへ可否を確認する）
+  - その他の不可逆操作（新規 GitHub リポジトリ作成、履歴改変、GitHub Pages 設定変更等）も未承認・対象外。
+- 任意改善・人間最終確認事項（非ブロック）:
+  - クリア／詰み確定タップ直後にステージ選択へ遷移→「プレイへ戻る」した場合のモーダル再提示要否（現行は `viewState` 同期済み・遅延モーダル／`updateClearRecord` 抑止）
+  - 下記「引き継ぎ・申し送り」の QA Low 5件・Reviewer 任意残件（v3 新規4件＋v2 継続7件）
+  - 人間による見た目の最終確認・クロスブラウザ（Safari / Firefox / 実機 iOS・Android）・WebAudio 実聴／振動確認
+
+### エスカレーション条件（ES-01〜ES-08）先行確認
+- 該当有無: **なし**（ただし **ES-01** により `git push` は未承認・人間承認待ちとして分離）
+  - **ES-01（不可逆操作・外部影響）**: 未実行（`HEAD 0f567df`, `origin/main 218ee10`, `## main...origin/main [ahead 11]`, `origin https://github.com/gassy0514/neji.git`）。改訂依頼 v3 には `git push` の明示指示がないため、**本判定承認後も絶対に `git push` せず、ローカルコミットのみで停止してユーザーへプッシュ可否を確認する**。新規リポジトリ作成・履歴改変・GitHub Pages 設定変更等も未承認・未実行。
+  - **ES-02（破壊的操作・無承認削除）**: 該当なし（`git diff --diff-filter=D --name-only 218ee10..HEAD` 空、削除 **0件**）。
+  - **ES-03（差し戻し上限・3周目突入）**: 該当なし（v3 ゲート1: 1周目承認、v3 ゲート2: 1周目承認、v3 QA: 1周目合格＋`必須-v3-1` 差分再確認合格、v3 レビュー: 2周目承認、v3 完了前判定: 1周目）。3周目突入なし。
+  - **ES-04（コンフリクト・ファイル間矛盾）**: 該当なし（Git コンフリクトなし、成果物間の仕様矛盾なし。`README.md:5` の見出し `## 特徴（v2）` は Low / 任意-v3-4 の軽微表記残件）。
+  - **ES-05（未決事項残存・要件ギャップ）**: 該当なし（完了前判定をブロックする必須未決事項 **0件**）。
+  - **ES-06（重大な仕様・スコープ・外部契約変更）**: 改訂依頼 v3（`docs/brief.md:272-277`）にてユーザー明示承認済み。未承認の追加変更・外部 API 契約変更なし。
+  - **ES-07（Critical 不具合・認証/認可/PII/CORS 変更）**: 該当なし（Critical **0件**、外部 API・認証・個人情報収集なし、`localStorage` のみ）。
+  - **ES-08（境界逸脱）**: 該当なし（すべての読込・読み取り専用コマンドは `/Volumes/RHSSD/02_開発/neji` 内、`/tmp` 等にも一時ファイル未作成）。
+
+### 観点別合否（ハードゲート）
+| ID | 基準 | 合否 | 根拠証跡（実測結果・ファイル参照） |
+|---|---|---|---|
+| HG-01 | 確定済み前提の反映・既決事項の再質問禁止 | 合格 | `docs/brief.md` の維持前提（6役体制、タイトル「ねじはずし工房」、5帯40面配分、単一モジュール共用、UI 非依存、WebAudio 合成、`localStorage` のみ、外部物理エンジン禁止）、改訂依頼 v3（`:272-277`：落下・演出中の操作待ち解消、覆われたネジ完全非表示化）、および `git push` 未承認・ローカルコミット停止方針が実装・テスト・文書に一貫反映済み。既決事項の再質問なし。 |
+| HG-02 | 正本ファイルとの事実照合（創作・推測の排除） | 合格 | `docs/qa-log.md`・`docs/review.md`・`README.md` の事実記載および数値がディスク実物と一致。`js/stages.js` 冒頭 `GENERATOR_META` は `{"seed":20261229,"trials":25,"band":"all","limit":null,"totalTries":278}` で時刻・`elapsedMs` 不含。 |
+| HG-03 | 変更範囲の遵守・単一ライター原則 | 合格 | `git status --short` クリーン。`git diff --stat 218ee10..HEAD` は 10 ファイル（`1,332 insertions(+), 313 deletions(-)`）、`git diff --stat 218ee10..HEAD -- ':!docs'` は **`README.md`（5行）, `index.html`（2行）, `js/main.js`（538行）, `style.css`（14行）の4ファイルのみ**（`432 insertions(+), 127 deletions(-)`）。v3 不変範囲 `git diff --stat 218ee10..HEAD -- js/physics.js js/stages.js tools/generate-stages.mjs js/geometry.js js/logic.js tests/` は **完全空（無変更）**。`git diff --diff-filter=D --name-only 218ee10..HEAD` も **空（削除0件）**。全11コミット（`b01d2ca..0f567df`）が各役の単一ライター権限範囲内、`7ac7dd8` は `js/main.js:1877-1879` の3行追加のみ。 |
+| HG-04 | 必須構造・引き継ぎ成果物の完全性 | 合格 | `docs/requirements.md`（`:9,:37,:68`）・`docs/design.md`（`:9,:39,:66`）・`docs/qa-log.md`（v3 1周目 `:725,:748,:755`／差分再確認 `:946,:951,:955`）・`docs/review.md`（v3 1周目 `:404,:426,:435`／2周目 `:568,:579,:588`）の冒頭3項目が欠落なく存在。`README.md` に必須3項目および v3 動作記述（12〜13, 39行目）が揃い、参照ファイル全件実在。 |
+| HG-05 | 完了条件の検証可能性 | 合格 | `AC-01`〜`AC-42` が `docs/requirements.md`（`42`件）・`docs/design.md`（`42`件）に定義され、`docs/qa-log.md:825-872`（v3）で全 **`42`件**が個別判定済み（欠番・重複なし）。 |
+| HG-06 | 設計書・要件書との一致とスコープ外追加の禁止 | 合格 | 旧キーワード不在 `grep -rnE "layer-ghosts\|layerGhosts\|screw-ghost\|isAnimating" index.html style.css js/ tools/ tests/ README.md` は **0 hits（`NONE`）**。`index.html:234` に `<g id="layer-falling" class="falling-layer" pointer-events="none"></g>`、`style.css:117` に `display: none !important;`、`style.css:682-687` に `.plate-path { pointer-events: none; }`、`style.css:698-703` に `.falling-layer, .fx-layer { pointer-events: none; }`、`style.css:1312-1319` に `@media (prefers-reduced-motion: reduce)`（4宣言 `!important`）、`js/main.js:1877-1879` に `showStageSelectView()` の確定同期・再描画を確認。スコープ外追加（`<canvas>` / `matter.js` / `box2d` / `planck` 等）0件。 |
+| HG-07 | 報告内の数値的主張と実物の一致 | 合格 | 一時ファイル不使用の `node --test tests/geometry.test.mjs tests/physics.test.mjs tests/logic.test.mjs tests/stages.test.mjs` 実測 **28 / 28 PASS**（fail 0, skipped 0, todo 0, `343.057791ms`）、`node --check js/main.js` **`MAIN_JS_SYNTAX_OK`**（終了コード `0`）。※`tests/generator.test.mjs` は `os.tmpdir()` を使用するため本判定では未実行とし、`docs/qa-log.md:980` の **29 / 29 PASS**（`468.670708ms`）証跡で補完確認済み。`wc -l`：`index.html` 351, `style.css` 1319, `js/main.js` 1913（1周目1910＋`7ac7dd8`の3行）, `js/physics.js` 943, `js/geometry.js` 782, `js/logic.js` 633, `js/stages.js` 15215, `tools/generate-stages.mjs` 1043, `README.md` 113, `docs/brief.md` 277, `docs/requirements.md` 449, `docs/design.md` 920, `docs/qa-log.md` 981, `docs/review.md` 633, `docs/gate-log.md` 799（追記前）。`README.md:5` 見出し `## 特徴（v2）` も実物照合済み。 |
+| HG-08 | 検証網羅性（Coverage Gate）と証拠ベースの合否判定 | 合格 | `AC-01`〜`AC-42` 全42件のうち **合格 41 / 不合格 0 / ブロック（工程待ち・非不具合）1（`AC-42`：ES-01 `git push` 未承認・ローカルコミット停止確認待ち）**。QA r1/r2 隔離ヘッドレス Chrome 実測（`consoleErrors: []`, `pageExceptions: []`, `notFoundUrls: []`, `externalRequests: []`）、覆われネジ非表示・記号漏洩0・落下中即タップ・飛翔×揺れ並列・連打ガード・演出中 Undo・`prefers-reduced-motion`・必須スクショ証跡（v3新規3枚＋v2継続2枚）、および `必須-v3-1` 修正後の差分再確認（`node --check`・`29/29 PASS`）を確認済み。別途カバレッジ閾値指定なし。 |
+| HG-09 | 重大度ルールと最終判定の整合性 | 合格 | QA 最新残件：Critical **0** / High **0** / Medium **0** / Low **5**（`Bug v2-2`, `Bug v2-3`, `Bug v2-4`, `Bug v2-5`, `Bug v3-1`）。Reviewer v3 2周目（最新）：必須 **0**（`必須-v3-1` 解消済み）/ 任意 新規 **4**（`任意-v3-1`〜`任意-v3-4`）＋v2 継続 **7**（`任意-v2-1, v2-2, v2-4, v2-5, v2-6, v2-7, v2-8`；`任意-v2-3` は v3 で解消済み）。確定運用ルールに基づき、Critical/High/Medium および必須指摘がゼロのため Low・任意残件を記録のうえ自動承認とする。 |
+| HG-10 | 必須セキュリティ・コード衛生・公開禁止チェック | 合格 | `grep` スキャンでシークレット／認証情報（`API_KEY`/`SECRET`/`PASSWORD`/`TOKEN`/`PRIVATE KEY`）・`TODO`/`FIXME`・`console.log`/`console.debug`・危険 XSS 構文（`innerHTML`/`outerHTML`/`document.write`/`insertAdjacentHTML`/`eval`/`new Function`）・外部通信 API（`fetch`/`XMLHttpRequest`/`WebSocket`/`EventSource`/`sendBeacon`）・`@import`/`@font-face`・`<canvas`・外部物理エンジン・個人絶対パス（`/Users/`, `/Volumes/`, `gassy0514`）すべて **0 hits（`NONE`）**。`https?://` 一致は `index.html:7`（favicon SVG data URI 名前空間）・`js/main.js:20`（`SVG_NS`）・`README.md:62,113`（説明例示 URL）のみ。 |
+| HG-11 | ライセンス・出典表示の保持 | 合格 | `.agents/skills/frontend-design/LICENSE.txt`（Apache License 2.0、**`10,174` bytes**）の実在、および `.agents/agents/references-gate-criteria.md:77,84`・`.agents/agents/approver.md:122` の出典・MIT License 表記が欠落・改変なく保持されていることを確認。 |
+| HG-12 | 差し戻し時の最小修正範囲の特定（差し戻し品質ゲート） | 対象外 | 差し戻し非発生（全適用ハードゲート合格）。 |
+
+### 自動承認条件（AA-01〜AA-05）確認
+- **AA-01**: 満たす（適用ハードゲート HG-01〜HG-11 全件合格、HG-12 対象外）。
+- **AA-02**: 満たす（停止を要する ES-01〜ES-08 該当ゼロ。なお `git push` は ES-01 として未承認・停止扱いとし実行しない）。
+- **AA-03**: 満たす（作成・修正者と独立した読み取り専用判定。書き込みは `docs/gate-log.md` 末尾追記のみ、`/tmp` 等にも一時ファイル未作成）。
+- **AA-04**: 満たす（確定基準外の主観・好み・スタイル指摘を理由に差し戻していない）。
+- **AA-05**: 満たす（既存799行を一切改変・削除せず、本記録を `docs/gate-log.md` 末尾へ追記記録済み）。
+
+### 引き継ぎ・申し送り（自動承認時）
+- **非ブロック残件（QA Low 5件）**:
+  - **Bug v2-2**（Low）：クリアモーダル獲得星アイコン（`#FFD24C`）vs アイボリー背景（`#FFF8E7`）＝ `1.36:1`
+  - **Bug v2-3**（Low）：進捗バー 1%〜54% 中間域の白文字 vs シアン塗り（`#22D3EE`）＝ `1.81:1`（`v3_mobile_reveal.png` の `8/18` でも再現、`text-shadow` 補助あり・`>= 55%` は `9.02:1`）
+  - **Bug v2-4**（Low）：参考幅 `360×740` での最小ネジタップ領域 `39.60px`（主保証幅 `390×844` は `44.98px`、PC `1280×800` は `67.66px` で合格）
+  - **Bug v2-5**（Low）：中心点は上板外だが視覚円の一部が隣接上板縁と近接・わずかに重なる箇所（v3 では覆われネジ完全非表示によりゴースト重なり分は解消、`.plate-path { pointer-events: none; }` により操作遮蔽なし）
+  - **Bug v3-1**（Low・新規）：`README.md:5` の見出し表記が `## 特徴（v2）` のまま残存（本文 12〜13, 39行目には v3 変更内容記載済み）
+- **非ブロック残件（Reviewer 任意指摘：v3 新規 4件＋v2 継続 7件）**:
+  - **任意-v3-1**：`physicsPromise.then` で付与した `.is-revealed`（`160ms`）が直後の `finally` の `renderAll()` で途中切断される（`js/main.js:921-922, 931, 1490-1498, 1726-1732`）
+  - **任意-v3-2**：`waitMs()` と `animatePhysicsFrames()` のタイマー/RAF がキャンセル集合未登録（`js/main.js:282-286, 1260-1336, 1347-1360`。`gen !== animGen` ガードで安全・リークなし）
+  - **任意-v3-3**：`handleUndo()` で `undo(gameState)` が `null` を返した際の防御順序（`js/main.js:1736-1743`）
+  - **任意-v3-4**：`README.md:5` の見出し `## 特徴（v2）` の更新（QA `Bug v3-1` 整合）
+  - **v2 継続**：`任意-v2-1`（`js/physics.js:574-590` `wakeDependents` 1段伝播）、`任意-v2-2`（モーダル `Tab` フォーカストラップ／一覧戻りフォーカス復元）、`任意-v2-4`（`querySelector` の `CSS.escape` 防御）、`任意-v2-5`（`js/geometry.js` `ownerZ` 解決重複・CLI 空白引数ガード）、`任意-v2-6`（`tests/geometry.test.mjs:129-130` コメント整理）、`任意-v2-7`（QA `Bug v2-2`〜`v2-5` 視覚・極小幅微調整）、`任意-v2-8`（演出中記号切替の1フレームちらつき）※`任意-v2-3`（`spawnParticles` の `finished` ガード欠如）は v3 で解消済み
+- **人間承認待ちの不可逆操作（ES-01・絶対に push せず停止）**:
+  - **`git push`**（改訂依頼 v3 `docs/brief.md:272-277` には `git push` の明示指示がないため **未承認**。本判定記録を含むローカルコミットのみで停止し、ユーザーへ `git push` の可否を確認すること）
+  - その他の不可逆操作（新規 GitHub リポジトリ作成、履歴改変、GitHub Pages 設定変更等）も未承認・未実行。
